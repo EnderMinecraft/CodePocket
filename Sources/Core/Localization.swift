@@ -34,6 +34,7 @@ enum L10nKey {
 
     // Find / Replace
     case find, replace, replaceAll, findPlaceholder, replacePlaceholder, noMatches
+    case globalSearchTitle, globalSearchPlaceholder, globalSearchEmpty, globalSearchNoResults, binaryFileNotice, imagePreviewReadOnly
 
     // Command Palette
     case commandPaletteTitle, commandPalettePlaceholder, commandsSection, filesSection
@@ -97,6 +98,18 @@ enum L10n {
         case .findPlaceholder: return "Tìm..."
         case .replacePlaceholder: return "Thay bằng..."
         case .noMatches: return "0"
+        case .globalSearchTitle: return "Search Workspace"
+        case .globalSearchPlaceholder: return "Search text across all files..."
+        case .globalSearchEmpty: return "Enter a query to search across all workspace files."
+        case .globalSearchNoResults: return "No matches found."
+        case .binaryFileNotice: return "Binary file (%@) — opened read-only to avoid corruption."
+        case .imagePreviewReadOnly: return "Image preview (read-only)"
+        case .globalSearchTitle: return "Tìm trong workspace"
+        case .globalSearchPlaceholder: return "Tìm chuỗi trong tất cả file..."
+        case .globalSearchEmpty: return "Nhập từ khoá để tìm trên toàn bộ thư mục."
+        case .globalSearchNoResults: return "Không tìm thấy kết quả nào."
+        case .binaryFileNotice: return "File nhị phân (%@) — mở ở chế độ chỉ đọc để tránh hỏng file."
+        case .imagePreviewReadOnly: return "Xem trước ảnh (chỉ đọc)"
 
         case .commandPaletteTitle: return "Command Palette"
         case .commandPalettePlaceholder: return "Gõ lệnh hoặc tên file..."

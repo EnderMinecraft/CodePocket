@@ -10,12 +10,24 @@ struct FileNode: Identifiable, Hashable {
     var url: URL { id }
 }
 
+enum EditorTabKind: Equatable {
+    case text
+    case image(Data)
+    case binary(Int64)
+}
+
 struct EditorTab: Identifiable, Equatable {
     let id: URL
     var url: URL { id }
     var name: String { url.lastPathComponent }
     var text: String
+    var kind: EditorTabKind = .text
     var isDirty: Bool = false
+
+    var isEditableText: Bool {
+        if case .text = kind { return true }
+        return false
+    }
 }
 
 enum WorkspaceError: Equatable {
@@ -50,6 +62,13 @@ final class WorkspaceStore: ObservableObject {
 
     private var activeScopedURL: URL?
     private var activeScopedFiles: Set<URL> = []
+
+    private static let imageExtensions: Set<String> = [
+        "png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "bmp", "ico", "tiff"
+    ]
+    private static let binaryExtensions: Set<String> = [
+        "zip", "ipa", "pdf", "dylib", "framework", "o", "a", "bin", "mp4", "mov", "mp3", "wav", "car", "sqlite"
+    ]
 
     init() {
         if let restored = BookmarkManager.restore() {
@@ -169,11 +188,9 @@ final class WorkspaceStore: ObservableObject {
         let newURL = node.url.deletingLastPathComponent().appendingPathComponent(newName)
         do {
             try FileManager.default.moveItem(at: node.url, to: newURL)
-            // Cập nhật tab đang mở nếu trùng file
             if let idx = tabs.firstIndex(where: { $0.id == node.url }) {
-                let text = tabs[idx].text
-                let isDirty = tabs[idx].isDirty
-                tabs[idx] = EditorTab(id: newURL, text: text, isDirty: isDirty)
+                let old = tabs[idx]
+                tabs[idx] = EditorTab(id: newURL, text: old.text, kind: old.kind, isDirty: old.isDirty)
                 if activeTabID == node.url {
                     activeTabID = newURL
                 }
@@ -206,34 +223,45 @@ final class WorkspaceStore: ObservableObject {
             activeTabID = existing.id
             return
         }
+        let ext = url.pathExtension.lowercased()
         do {
-            let text = try String(contentsOf: url, encoding: .utf8)
-            let tab = EditorTab(id: url, text: text)
+            let data = try Data(contentsOf: url)
+            if Self.imageExtensions.contains(ext) {
+                let tab = EditorTab(id: url, text: "", kind: .image(data))
+                tabs.append(tab)
+                activeTabID = tab.id
+                lastError = nil
+                return
+            }
+            let sample = data.prefix(4096)
+            if Self.binaryExtensions.contains(ext) || sample.contains(0) {
+                let tab = EditorTab(id: url, text: "", kind: .binary(Int64(data.count)))
+                tabs.append(tab)
+                activeTabID = tab.id
+                lastError = nil
+                return
+            }
+            let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) ?? ""
+            let tab = EditorTab(id: url, text: text, kind: .text)
             tabs.append(tab)
             activeTabID = tab.id
             lastError = nil
         } catch {
-            if let data = try? Data(contentsOf: url),
-               let fallback = String(data: data, encoding: .isoLatin1) {
-                let tab = EditorTab(id: url, text: fallback)
-                tabs.append(tab)
-                activeTabID = tab.id
-                lastError = nil
-            } else {
-                lastError = .openFile(name: url.lastPathComponent, detail: error.localizedDescription)
-            }
+            lastError = .openFile(name: url.lastPathComponent, detail: error.localizedDescription)
         }
     }
 
     func updateText(_ newText: String, for tabID: URL) {
-        guard let idx = tabs.firstIndex(where: { $0.id == tabID }) else { return }
+        guard let idx = tabs.firstIndex(where: { $0.id == tabID }),
+              tabs[idx].isEditableText else { return }
         tabs[idx].text = newText
         tabs[idx].isDirty = true
     }
 
     func saveActiveTab() {
         guard let id = activeTabID,
-              let idx = tabs.firstIndex(where: { $0.id == id }) else { return }
+              let idx = tabs.firstIndex(where: { $0.id == id }),
+              tabs[idx].isEditableText else { return }
         do {
             try tabs[idx].text.write(to: tabs[idx].url, atomically: true, encoding: .utf8)
             tabs[idx].isDirty = false
@@ -251,5 +279,13 @@ final class WorkspaceStore: ObservableObject {
         if activeTabID == id {
             activeTabID = tabs.last?.id
         }
+    }
+
+    static func isLikelyTextFile(_ url: URL) -> Bool {
+        let ext = url.pathExtension.lowercased()
+        if imageExtensions.contains(ext) || binaryExtensions.contains(ext) {
+            return false
+        }
+        return true
     }
 }

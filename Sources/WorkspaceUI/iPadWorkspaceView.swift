@@ -2,6 +2,7 @@ import SwiftUI
 
 enum SidebarTab: String, CaseIterable, Identifiable {
     case explorer
+    case search
     case sourceControl
     case settings
 
@@ -10,6 +11,7 @@ enum SidebarTab: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .explorer: return "doc.on.doc"
+        case .search: return "text.magnifyingglass"
         case .sourceControl: return "arrow.triangle.branch"
         case .settings: return "gearshape"
         }
@@ -192,6 +194,13 @@ struct iPadWorkspaceView: View {
                 }
             }
 
+        case .search:
+            GlobalSearchView(isEmbedded: true) { url in
+                store.openFile(url)
+            }
+            .environmentObject(store)
+            .environmentObject(settings)
+
         case .sourceControl:
             SourceControlView(isEmbedded: true)
                 .environmentObject(store)
@@ -236,27 +245,31 @@ struct iPadWorkspaceView: View {
 
             ZStack(alignment: .topTrailing) {
                 if let activeTab {
-                    RunestoneEditorView(
-                        text: Binding(
-                            get: { activeTab.text },
-                            set: { store.updateText($0, for: activeTab.id) }
-                        ),
-                        fileExtension: activeTab.url.pathExtension,
-                        settings: settings,
-                        controller: editorController,
-                        onSave: { store.saveActiveTab() }
-                    )
-                    .id(activeTab.id)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .safeAreaInset(edge: .bottom, spacing: 0) {
-                        if settings.showQuickActionBar {
-                            QuickActionBar(
-                                controller: editorController,
-                                indentString: settings.indentString,
-                                onFind: { showFindReplace.toggle() },
-                                onSave: { store.saveActiveTab() }
-                            )
+                    if activeTab.isEditableText {
+                        RunestoneEditorView(
+                            text: Binding(
+                                get: { activeTab.text },
+                                set: { store.updateText($0, for: activeTab.id) }
+                            ),
+                            fileExtension: activeTab.url.pathExtension,
+                            settings: settings,
+                            controller: editorController,
+                            onSave: { store.saveActiveTab() }
+                        )
+                        .id(activeTab.id)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .safeAreaInset(edge: .bottom, spacing: 0) {
+                            if settings.showQuickActionBar {
+                                QuickActionBar(
+                                    controller: editorController,
+                                    indentString: settings.indentString,
+                                    onFind: { showFindReplace.toggle() },
+                                    onSave: { store.saveActiveTab() }
+                                )
+                            }
                         }
+                    } else {
+                        NonTextTabView(tab: activeTab)
                     }
                 } else {
                     emptyState
@@ -329,13 +342,13 @@ struct iPadWorkspaceView: View {
                 }
                 .buttonStyle(.plain)
                 .hoverEffect(.highlight)
-                .disabled(activeTab == nil)
+                .disabled(!(activeTab?.isEditableText ?? false))
 
                 Button(settings.s(.save)) {
                     store.saveActiveTab()
                 }
                 .font(.caption.weight(.semibold))
-                .disabled(activeTab == nil)
+                .disabled(!(activeTab?.isEditableText ?? false))
             }
             .padding(.horizontal, 12)
         }

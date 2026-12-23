@@ -15,6 +15,7 @@ struct ContentView: View {
     @State private var showCommandPalette = false
     @State private var showSourceControl = false
     @State private var showFindReplace = false
+    @State private var showGlobalSearch = false
     @State private var pushEditorOnCompact = false
 
     @State private var newItemName = ""
@@ -33,6 +34,16 @@ struct ContentView: View {
         .sheet(isPresented: $showSettings) {
             SettingsView()
                 .environmentObject(settings)
+        }
+        .sheet(isPresented: $showGlobalSearch) {
+            GlobalSearchView { url in
+                store.openFile(url)
+                if sizeClass == .compact {
+                    pushEditorOnCompact = true
+                }
+            }
+            .environmentObject(store)
+            .environmentObject(settings)
         }
         .sheet(isPresented: $showSourceControl) {
             SourceControlView()
@@ -195,6 +206,7 @@ struct ContentView: View {
         var list: [PaletteCommand] = [
             PaletteCommand(title: settings.s(.openFile), icon: "doc") { showFilePicker = true },
             PaletteCommand(title: settings.s(.openFolder), icon: "folder") { showFolderPicker = true },
+            PaletteCommand(title: settings.s(.globalSearchTitle), icon: "text.magnifyingglass") { showGlobalSearch = true },
             PaletteCommand(title: settings.s(.sourceControlTitle), icon: "arrow.triangle.branch") { showSourceControl = true },
             PaletteCommand(title: settings.s(.settingsTitle), icon: "gearshape") { showSettings = true }
         ]
@@ -305,27 +317,31 @@ struct ContentView: View {
             }
             if let activeID = store.activeTabID,
                let tab = store.tabs.first(where: { $0.id == activeID }) {
-                RunestoneEditorView(
-                    text: Binding(
-                        get: { tab.text },
-                        set: { store.updateText($0, for: tab.id) }
-                    ),
-                    fileExtension: tab.url.pathExtension,
-                    settings: settings,
-                    controller: editorController,
-                    onSave: { store.saveActiveTab() }
-                )
-                .id(tab.id)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if settings.showQuickActionBar {
-                        QuickActionBar(
-                            controller: editorController,
-                            indentString: settings.indentString,
-                            onFind: { showFindReplace.toggle() },
-                            onSave: { store.saveActiveTab() }
-                        )
+                if tab.isEditableText {
+                    RunestoneEditorView(
+                        text: Binding(
+                            get: { tab.text },
+                            set: { store.updateText($0, for: tab.id) }
+                        ),
+                        fileExtension: tab.url.pathExtension,
+                        settings: settings,
+                        controller: editorController,
+                        onSave: { store.saveActiveTab() }
+                    )
+                    .id(tab.id)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        if settings.showQuickActionBar {
+                            QuickActionBar(
+                                controller: editorController,
+                                indentString: settings.indentString,
+                                onFind: { showFindReplace.toggle() },
+                                onSave: { store.saveActiveTab() }
+                            )
+                        }
                     }
+                } else {
+                    NonTextTabView(tab: tab)
                 }
             } else {
                 emptyState
@@ -343,7 +359,7 @@ struct ContentView: View {
                 Button(settings.s(.save)) {
                     store.saveActiveTab()
                 }
-                .disabled(store.activeTabID == nil)
+                .disabled(!(store.tabs.first(where: { $0.id == store.activeTabID })?.isEditableText ?? false))
             }
         }
     }
