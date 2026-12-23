@@ -7,16 +7,16 @@ options:
 packages:
   Runestone:
     url: https://github.com/simonbs/Runestone.git
-    branch: main
+    revision: 7a6d485f2a27711f8954b9060b0ca8054c18f8e9
   TreeSitterLanguages:
     url: https://github.com/simonbs/TreeSitterLanguages.git
-    branch: main
+    revision: ad84a73d3232232cfdf9276c3d6a8853534e0af9
   SwiftGitX:
     url: https://github.com/ibrahimcetin/SwiftGitX.git
     exactVersion: "0.4.0"
   SwiftTerm:
     url: https://github.com/migueldeicaza/SwiftTerm.git
-    branch: main
+    revision: 020dfc4d514a93984201dc42895dc89646169dfd
   Citadel:
     url: https://github.com/orlandos-nl/Citadel.git
     exactVersion: "0.11.1"
