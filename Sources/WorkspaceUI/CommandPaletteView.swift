@@ -33,56 +33,55 @@ struct CommandPaletteView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                if !filteredCommands.isEmpty {
-                    Section(settings.s(.commandsSection)) {
-                        ForEach(filteredCommands) { cmd in
-                            Button {
-                                dismiss()
-                                cmd.action()
-                            } label: {
-                                Label(cmd.title, systemImage: cmd.icon)
-                                    .foregroundStyle(.primary)
-                            }
-                        }
-                    }
-                }
-
-                if !filteredFiles.isEmpty {
-                    Section(settings.s(.filesSection)) {
-                        ForEach(filteredFiles) { node in
-                            Button {
-                                dismiss()
-                                onOpenFile(node.url)
-                            } label: {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(node.name)
-                                        .font(.subheadline.weight(.medium))
-                                        .foregroundStyle(.primary)
-                                    Text(store.relativePath(for: node.url))
-                                        .font(.caption.monospaced())
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                }
-                            }
+        List {
+            if !filteredCommands.isEmpty {
+                Section(settings.s(.commandsSection)) {
+                    ForEach(filteredCommands) { cmd in
+                        Button {
+                            dismiss()
+                            cmd.action()
+                        } label: {
+                            Label(cmd.title, systemImage: cmd.icon)
+                                .foregroundStyle(.primary)
                         }
                     }
                 }
             }
-            .searchable(
-                text: $query,
-                placement: .navigationBarDrawer(displayMode: .always),
-                prompt: settings.s(.commandPalettePlaceholder)
-            )
-            .navigationTitle(settings.s(.commandPaletteTitle))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(settings.s(.cancel)) { dismiss() }
+
+            if !filteredFiles.isEmpty {
+                Section(settings.s(.filesSection)) {
+                    ForEach(filteredFiles) { node in
+                        Button {
+                            dismiss()
+                            onOpenFile(node.url)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(node.name)
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(.primary)
+                                Text(store.relativePath(for: node.url))
+                                    .font(.compatMono(.caption))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
                 }
             }
         }
+        .searchable(
+            text: $query,
+            placement: .navigationBarDrawer(displayMode: .always),
+            prompt: settings.s(.commandPalettePlaceholder)
+        )
+        .navigationTitle(settings.s(.commandPaletteTitle))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(settings.s(.cancel)) { dismiss() }
+            }
+        }
+        .compatNavigationContainer()
     }
 
     private func fuzzyMatch(_ target: String, query: String) -> Bool {

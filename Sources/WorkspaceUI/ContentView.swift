@@ -25,20 +25,9 @@ struct ContentView: View {
     var body: some View {
         Group {
             if sizeClass == .compact {
-                NavigationStack {
-                    explorerList
-                        .navigationDestination(isPresented: $pushEditorOnCompact) {
-                            editorPane
-                                .navigationTitle(activeTabName)
-                                .navigationBarTitleDisplayMode(.inline)
-                        }
-                }
+                compactRoot
             } else {
-                NavigationSplitView {
-                    explorerList
-                } detail: {
-                    editorPane
-                }
+                regularRoot
             }
         }
         .sheet(isPresented: $showSettings) {
@@ -152,6 +141,56 @@ struct ContentView: View {
         }
     }
 
+    @ViewBuilder
+    private var compactRoot: some View {
+        if #available(iOS 16.0, *) {
+            NavigationStack {
+                explorerList
+                    .navigationDestination(isPresented: $pushEditorOnCompact) {
+                        editorPane
+                            .navigationTitle(activeTabName)
+                            .navigationBarTitleDisplayMode(.inline)
+                    }
+            }
+        } else {
+            NavigationView {
+                ZStack {
+                    NavigationLink(
+                        isActive: $pushEditorOnCompact,
+                        destination: {
+                            editorPane
+                                .navigationTitle(activeTabName)
+                                .navigationBarTitleDisplayMode(.inline)
+                        },
+                        label: { EmptyView() }
+                    )
+                    .hidden()
+                    explorerList
+                }
+            }
+            .navigationViewStyle(.stack)
+        }
+    }
+
+    private var regularRoot: some View {
+        iPadWorkspaceView(
+            editorController: editorController,
+            showFindReplace: $showFindReplace,
+            showCommandPalette: $showCommandPalette,
+            onOpenFilePicker: { showFilePicker = true },
+            onOpenFolderPicker: { showFolderPicker = true },
+            onNewFile: { showNewFileAlert = true },
+            onNewFolder: { showNewFolderAlert = true },
+            onRenameNode: { node in
+                renameText = node.name
+                nodeToRename = node
+            },
+            onDeleteNode: { node in
+                nodeToDelete = node
+            }
+        )
+    }
+
     private var paletteCommands: [PaletteCommand] {
         var list: [PaletteCommand] = [
             PaletteCommand(title: settings.s(.openFile), icon: "doc") { showFilePicker = true },
@@ -212,7 +251,7 @@ struct ContentView: View {
         }
         .navigationTitle(store.rootURL?.lastPathComponent ?? settings.s(.explorerTitle))
         .toolbar {
-            ToolbarItemGroup(placement: .topBarLeading) {
+            ToolbarItemGroup(placement: .compatLeading) {
                 Button { showSettings = true } label: {
                     Image(systemName: "gearshape")
                 }
@@ -220,7 +259,7 @@ struct ContentView: View {
                     Image(systemName: "arrow.triangle.branch")
                 }
             }
-            ToolbarItemGroup(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .compatTrailing) {
                 Button { showCommandPalette = true } label: {
                     Image(systemName: "magnifyingglass")
                 }
@@ -293,7 +332,7 @@ struct ContentView: View {
             }
         }
         .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .compatTrailing) {
                 Button { showCommandPalette = true } label: {
                     Image(systemName: "command")
                 }
@@ -331,7 +370,7 @@ struct ContentView: View {
                 ForEach(store.tabs) { tab in
                     HStack(spacing: 6) {
                         Text(tab.isDirty ? "• \(tab.name)" : tab.name)
-                            .font(.caption.monospaced())
+                            .font(.compatMono(.caption))
                             .lineLimit(1)
                         Button {
                             store.closeTab(tab.id)

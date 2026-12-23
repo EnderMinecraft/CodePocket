@@ -1,0 +1,452 @@
+import SwiftUI
+
+enum SidebarTab: String, CaseIterable, Identifiable {
+    case explorer
+    case sourceControl
+    case settings
+
+    var id: String { rawValue }
+
+    var icon: String {
+        switch self {
+        case .explorer: return "doc.on.doc"
+        case .sourceControl: return "arrow.triangle.branch"
+        case .settings: return "gearshape"
+        }
+    }
+}
+
+/// Shell giao diện kiểu VS Code cho iPadOS (chạy đồng nhất từ iPadOS 15+).
+struct iPadWorkspaceView: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @EnvironmentObject private var settings: AppSettings
+    @ObservedObject var editorController: EditorController
+
+    @Binding var showFindReplace: Bool
+    @Binding var showCommandPalette: Bool
+    let onOpenFilePicker: () -> Void
+    let onOpenFolderPicker: () -> Void
+    let onNewFile: () -> Void
+    let onNewFolder: () -> Void
+    let onRenameNode: (FileNode) -> Void
+    let onDeleteNode: (FileNode) -> Void
+
+    @State private var selectedTab: SidebarTab = .explorer
+    @State private var showSidebar = true
+    @State private var sidebarWidth: CGFloat = 270
+    @State private var dragStartWidth: CGFloat?
+    @State private var gitBranch: String = "-"
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                activityBar
+                Divider()
+
+                if showSidebar {
+                    sidebarContent
+                        .frame(width: sidebarWidth)
+                        .background(Color.black.opacity(0.22))
+
+                    resizeHandle
+                }
+
+                editorArea
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+
+            Divider()
+            statusBar
+        }
+        .background(Color(uiColor: .systemBackground))
+        .background(shortcutHost)
+        .task(id: store.rootURL) {
+            guard let rootURL = store.rootURL else {
+                gitBranch = "-"
+                return
+            }
+            let info = await GitRepository(localURL: rootURL).readRepoInfo()
+            gitBranch = info.isRepository ? info.branch : "-"
+        }
+    }
+
+    // MARK: - Activity Bar
+
+    private var activityBar: some View {
+        VStack(spacing: 8) {
+            ForEach(SidebarTab.allCases) { tab in
+                Button {
+                    if selectedTab == tab {
+                        withAnimation(.easeInOut(duration: 0.16)) {
+                            showSidebar.toggle()
+                        }
+                    } else {
+                        selectedTab = tab
+                        if !showSidebar {
+                            withAnimation(.easeInOut(duration: 0.16)) {
+                                showSidebar = true
+                            }
+                        }
+                    }
+                } label: {
+                    Image(systemName: tab.icon)
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundStyle(selectedTab == tab && showSidebar ? Color.primary : Color.secondary)
+                        .frame(width: 44, height: 44)
+                        .overlay(alignment: .leading) {
+                            if selectedTab == tab && showSidebar {
+                                Rectangle()
+                                    .fill(Color.accentColor)
+                                    .frame(width: 2.5)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .hoverEffect(.highlight)
+            }
+
+            Spacer()
+
+            Button { showCommandPalette = true } label: {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 44, height: 40)
+            }
+            .buttonStyle(.plain)
+            .hoverEffect(.highlight)
+
+            Button {
+                withAnimation(.easeInOut(duration: 0.16)) {
+                    showSidebar.toggle()
+                }
+            } label: {
+                Image(systemName: "sidebar.left")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 44, height: 40)
+            }
+            .buttonStyle(.plain)
+            .hoverEffect(.highlight)
+        }
+        .padding(.vertical, 8)
+        .frame(width: 46)
+        .background(Color.black.opacity(0.35))
+    }
+
+    // MARK: - Sidebar
+
+    @ViewBuilder
+    private var sidebarContent: some View {
+        switch selectedTab {
+        case .explorer:
+            VStack(spacing: 0) {
+                HStack {
+                    Text(store.rootURL?.lastPathComponent ?? settings.s(.explorerTitle))
+                        .font(.caption.weight(.semibold))
+                        .textCase(.uppercase)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    Spacer()
+                    Menu {
+                        Button(action: onOpenFilePicker) {
+                            Label(settings.s(.openFile), systemImage: "doc")
+                        }
+                        Button(action: onOpenFolderPicker) {
+                            Label(settings.s(.openFolder), systemImage: "folder")
+                        }
+                        if store.rootURL != nil {
+                            Divider()
+                            Button(action: onNewFile) {
+                                Label(settings.s(.newFile), systemImage: "doc.badge.plus")
+                            }
+                            Button(action: onNewFolder) {
+                                Label(settings.s(.newFolder), systemImage: "folder.badge.plus")
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.subheadline.weight(.medium))
+                    }
+                    .hoverEffect(.highlight)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+
+                Divider()
+
+                List {
+                    FileTreeView(
+                        nodes: store.tree,
+                        hasRootFolder: store.rootURL != nil,
+                        errorMessage: store.lastError?.localized(in: settings.language),
+                        onSelectFile: { url in store.openFile(url) },
+                        onRename: onRenameNode,
+                        onDelete: onDeleteNode
+                    )
+                }
+                .listStyle(.sidebar)
+                .refreshable {
+                    store.reloadTree()
+                }
+            }
+
+        case .sourceControl:
+            SourceControlView(isEmbedded: true)
+                .environmentObject(store)
+                .environmentObject(settings)
+
+        case .settings:
+            SettingsView(isEmbedded: true)
+                .environmentObject(settings)
+        }
+    }
+
+    private var resizeHandle: some View {
+        Rectangle()
+            .fill(Color.secondary.opacity(0.22))
+            .frame(width: 4)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 1)
+                    .onChanged { value in
+                        if dragStartWidth == nil {
+                            dragStartWidth = sidebarWidth
+                        }
+                        let proposed = (dragStartWidth ?? sidebarWidth) + value.translation.width
+                        sidebarWidth = min(max(proposed, 200), 420)
+                    }
+                    .onEnded { _ in
+                        dragStartWidth = nil
+                    }
+            )
+    }
+
+    // MARK: - Editor Area
+
+    private var editorArea: some View {
+        VStack(spacing: 0) {
+            if !store.tabs.isEmpty {
+                tabBar
+                if let activeTab {
+                    breadcrumbs(for: activeTab)
+                }
+            }
+
+            ZStack(alignment: .topTrailing) {
+                if let activeTab {
+                    RunestoneEditorView(
+                        text: Binding(
+                            get: { activeTab.text },
+                            set: { store.updateText($0, for: activeTab.id) }
+                        ),
+                        fileExtension: activeTab.url.pathExtension,
+                        settings: settings,
+                        controller: editorController,
+                        onSave: { store.saveActiveTab() }
+                    )
+                    .id(activeTab.id)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        if settings.showQuickActionBar {
+                            QuickActionBar(
+                                controller: editorController,
+                                indentString: settings.indentString,
+                                onFind: { showFindReplace.toggle() },
+                                onSave: { store.saveActiveTab() }
+                            )
+                        }
+                    }
+                } else {
+                    emptyState
+                }
+
+                if showFindReplace, let activeTab {
+                    FindReplaceBar(
+                        controller: editorController,
+                        onTextChanged: { updated in
+                            store.updateText(updated, for: activeTab.id)
+                        },
+                        onClose: { showFindReplace = false }
+                    )
+                    .frame(maxWidth: 420)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .shadow(radius: 10)
+                    .padding(10)
+                }
+            }
+        }
+    }
+
+    private var activeTab: EditorTab? {
+        guard let id = store.activeTabID else { return nil }
+        return store.tabs.first(where: { $0.id == id })
+    }
+
+    private var tabBar: some View {
+        HStack(spacing: 0) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4) {
+                    ForEach(store.tabs) { tab in
+                        HStack(spacing: 6) {
+                            Text(tab.isDirty ? "• \(tab.name)" : tab.name)
+                                .font(.compatMono(.caption))
+                                .lineLimit(1)
+                            Button {
+                                store.closeTab(tab.id)
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 9, weight: .bold))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(tab.id == store.activeTabID ? Color.accentColor.opacity(0.25) : Color.secondary.opacity(0.12))
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .hoverEffect(.highlight)
+                        .onTapGesture {
+                            store.activeTabID = tab.id
+                        }
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+            }
+
+            HStack(spacing: 6) {
+                Button { showCommandPalette = true } label: {
+                    Image(systemName: "command")
+                        .font(.caption.weight(.semibold))
+                }
+                .buttonStyle(.plain)
+                .hoverEffect(.highlight)
+
+                Button { showFindReplace.toggle() } label: {
+                    Image(systemName: "magnifyingglass")
+                        .font(.caption.weight(.semibold))
+                }
+                .buttonStyle(.plain)
+                .hoverEffect(.highlight)
+                .disabled(activeTab == nil)
+
+                Button(settings.s(.save)) {
+                    store.saveActiveTab()
+                }
+                .font(.caption.weight(.semibold))
+                .disabled(activeTab == nil)
+            }
+            .padding(.horizontal, 12)
+        }
+        .background(Color.black.opacity(0.35))
+        .overlay(alignment: .bottom) { Divider() }
+    }
+
+    private func breadcrumbs(for tab: EditorTab) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: "chevron.right")
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(.tertiary)
+            Text(store.relativePath(for: tab.url).replacingOccurrences(of: "/", with: " › "))
+                .font(.compatMono(.caption2))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Spacer()
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
+        .background(Color.black.opacity(0.20))
+        .overlay(alignment: .bottom) { Divider() }
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "chevron.left.forwardslash.chevron.right")
+                .font(.system(size: 46))
+                .foregroundStyle(.secondary)
+            Text("CodePocket")
+                .font(.title2.weight(.semibold))
+            Text("⌘P Command Palette  •  ⌘B Sidebar  •  ⌘S \(settings.s(.save))")
+                .font(.compatMono(.caption))
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    // MARK: - Status Bar
+
+    private var statusBar: some View {
+        HStack(spacing: 14) {
+            Button {
+                selectedTab = .sourceControl
+                showSidebar = true
+            } label: {
+                Label(gitBranch, systemImage: "arrow.triangle.branch")
+                    .font(.compatMono(.caption2))
+            }
+            .buttonStyle(.plain)
+
+            Spacer()
+
+            if let tab = activeTab {
+                Text(tab.url.pathExtension.isEmpty ? "Plain Text" : tab.url.pathExtension.uppercased())
+                    .font(.compatMono(.caption2))
+            }
+            Text("UTF-8")
+                .font(.compatMono(.caption2))
+            Text(settings.useSpacesForTabs ? "Spaces: \(settings.tabWidth)" : "Tab: \(settings.tabWidth)")
+                .font(.compatMono(.caption2))
+
+            Button {
+                selectedTab = .settings
+                showSidebar = true
+            } label: {
+                Text(settings.editorTheme.displayName)
+                    .font(.compatMono(.caption2))
+            }
+            .buttonStyle(.plain)
+        }
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 12)
+        .frame(height: 24)
+        .background(Color.black.opacity(0.45))
+    }
+
+    // MARK: - Hardware Keyboard Shortcuts
+
+    private var shortcutHost: some View {
+        ZStack {
+            Button("") { store.saveActiveTab() }
+                .keyboardShortcut("s", modifiers: .command)
+            Button("") { showCommandPalette = true }
+                .keyboardShortcut("p", modifiers: .command)
+            Button("") { if activeTab != nil { showFindReplace.toggle() } }
+                .keyboardShortcut("f", modifiers: .command)
+            Button("") {
+                if let id = store.activeTabID { store.closeTab(id) }
+            }
+            .keyboardShortcut("w", modifiers: .command)
+            Button("") {
+                withAnimation(.easeInOut(duration: 0.16)) { showSidebar.toggle() }
+            }
+            .keyboardShortcut("b", modifiers: .command)
+            Button("") {
+                if store.rootURL != nil { onNewFile() }
+            }
+            .keyboardShortcut("n", modifiers: .command)
+            Button("") {
+                selectedTab = .settings
+                showSidebar = true
+            }
+            .keyboardShortcut(",", modifiers: .command)
+            Button("") {
+                selectedTab = .sourceControl
+                showSidebar = true
+            }
+            .keyboardShortcut("g", modifiers: [.command, .shift])
+        }
+        .opacity(0)
+        .allowsHitTesting(false)
+    }
+}

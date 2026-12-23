@@ -4,6 +4,7 @@ struct SourceControlView: View {
     @EnvironmentObject private var store: WorkspaceStore
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.dismiss) private var dismiss
+    var isEmbedded: Bool = false
 
     @State private var info = GitRepoInfo(isRepository: false, branch: "-", remoteURL: nil)
     @State private var statuses: [FileStatus] = []
@@ -16,128 +17,143 @@ struct SourceControlView: View {
     private let auth = GitAuthProvider()
 
     var body: some View {
-        NavigationStack {
-            Form {
-                if let rootURL = store.rootURL {
-                    Section(rootURL.lastPathComponent) {
-                        if info.isRepository {
-                            LabeledContent(settings.s(.gitBranch), value: info.branch)
-                            if let remote = info.remoteURL {
-                                LabeledContent(settings.s(.gitRemote)) {
-                                    Text(remote)
-                                        .font(.caption.monospaced())
-                                        .lineLimit(1)
-                                }
-                            }
-                        } else {
-                            Text(settings.s(.gitNotARepo))
-                                .foregroundStyle(.secondary)
-                        }
+        if isEmbedded {
+            formContent
+                .navigationTitle(settings.s(.sourceControlTitle))
+                .navigationBarTitleDisplayMode(.inline)
+        } else {
+            formContent
+                .navigationTitle(settings.s(.sourceControlTitle))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(settings.s(.done)) { dismiss() }
                     }
+                }
+                .compatNavigationContainer()
+        }
+    }
 
+    private var formContent: some View {
+        Form {
+            if let rootURL = store.rootURL {
+                Section(rootURL.lastPathComponent) {
                     if info.isRepository {
-                        Section(settings.s(.gitCommitSection)) {
-                            TextField(settings.s(.gitCommitMessagePlaceholder), text: $commitMessage)
-                            Button(settings.s(.gitCommit)) {
-                                Task {
-                                    let git = GitRepository(localURL: rootURL)
-                                    do {
-                                        try await git.commit(
-                                            message: commitMessage,
-                                            authorName: "Developer",
-                                            authorEmail: "dev@example.com"
-                                        )
-                                        commitMessage = ""
-                                    } catch {
-                                        errorMessage = error.localizedDescription
-                                    }
-                                }
-                            }
-                            .disabled(commitMessage.trimmingCharacters(in: .whitespaces).isEmpty)
+                        CompatLabeledRow(settings.s(.gitBranch)) {
+                            Text(info.branch)
                         }
-
-                        Section(settings.s(.gitChangesSection)) {
-                            if statuses.isEmpty {
-                                Text(settings.s(.gitNoChanges))
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                            } else {
-                                ForEach(statuses) { item in
-                                    NavigationLink {
-                                        DiffView(repoURL: rootURL, filePath: item.path)
-                                    } label: {
-                                        HStack {
-                                            Text(item.path)
-                                                .font(.footnote.monospaced())
-                                            Spacer()
-                                            Text(item.kind.rawValue)
-                                                .font(.caption)
-                                                .foregroundStyle(.secondary)
-                                        }
-                                    }
-                                }
+                        if let remote = info.remoteURL {
+                            CompatLabeledRow(settings.s(.gitRemote)) {
+                                Text(remote)
+                                    .font(.compatMono(.caption))
+                                    .lineLimit(1)
                             }
                         }
-                    }
-                } else {
-                    Section {
-                        Text(settings.s(.emptyNoFolder))
+                    } else {
+                        Text(settings.s(.gitNotARepo))
                             .foregroundStyle(.secondary)
                     }
                 }
 
-                Section(settings.s(.gitTokenSection)) {
-                    TextField(settings.s(.gitHostPlaceholder), text: $host)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    SecureField(settings.s(.gitTokenPlaceholder), text: $token)
-                    Button(settings.s(.gitSaveToken)) {
-                        do {
-                            try auth.saveToken(token, for: host)
-                            tokenSavedNotice = true
-                        } catch {
-                            errorMessage = error.localizedDescription
+                if info.isRepository {
+                    Section(settings.s(.gitCommitSection)) {
+                        TextField(settings.s(.gitCommitMessagePlaceholder), text: $commitMessage)
+                        Button(settings.s(.gitCommit)) {
+                            Task {
+                                let git = GitRepository(localURL: rootURL)
+                                do {
+                                    try await git.commit(
+                                        message: commitMessage,
+                                        authorName: "Developer",
+                                        authorEmail: "dev@example.com"
+                                    )
+                                    commitMessage = ""
+                                } catch {
+                                    errorMessage = error.localizedDescription
+                                }
+                            }
+                        }
+                        .disabled(commitMessage.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+
+                    Section(settings.s(.gitChangesSection)) {
+                        if statuses.isEmpty {
+                            Text(settings.s(.gitNoChanges))
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            ForEach(statuses) { item in
+                                NavigationLink {
+                                    DiffView(repoURL: rootURL, filePath: item.path)
+                                } label: {
+                                    HStack {
+                                        Text(item.path)
+                                            .font(.compatMono(.footnote))
+                                        Spacer()
+                                        Text(item.kind.rawValue)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
                         }
                     }
-                    .disabled(token.isEmpty || host.isEmpty)
-                    if tokenSavedNotice {
-                        Text(settings.s(.gitTokenSaved))
-                            .font(.caption)
-                            .foregroundStyle(.green)
-                    }
                 }
-
+            } else {
                 Section {
-                    Text(settings.s(.gitLibgit2Note))
-                        .font(.caption)
+                    Text(settings.s(.emptyNoFolder))
                         .foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle(settings.s(.sourceControlTitle))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(settings.s(.done)) { dismiss() }
+
+            Section(settings.s(.gitTokenSection)) {
+                TextField(settings.s(.gitHostPlaceholder), text: $host)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                SecureField(settings.s(.gitTokenPlaceholder), text: $token)
+                Button(settings.s(.gitSaveToken)) {
+                    do {
+                        try auth.saveToken(token, for: host)
+                        tokenSavedNotice = true
+                    } catch {
+                        errorMessage = error.localizedDescription
+                    }
+                }
+                .disabled(token.isEmpty || host.isEmpty)
+                if tokenSavedNotice {
+                    Text(settings.s(.gitTokenSaved))
+                        .font(.caption)
+                        .foregroundStyle(.green)
                 }
             }
-            .task {
-                token = auth.token(for: host) ?? ""
-                guard let rootURL = store.rootURL else { return }
-                let git = GitRepository(localURL: rootURL)
-                info = await git.readRepoInfo()
-                statuses = (try? await git.fetchStatus()) ?? []
+
+            Section {
+                Text(settings.s(.gitLibgit2Note))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
-            .alert(
-                settings.s(.notice),
-                isPresented: Binding(
-                    get: { errorMessage != nil },
-                    set: { if !$0 { errorMessage = nil } }
-                )
-            ) {
-                Button(settings.s(.ok)) { errorMessage = nil }
-            } message: {
-                Text(errorMessage ?? "")
+        }
+        .task(id: store.rootURL) {
+            token = auth.token(for: host) ?? ""
+            guard let rootURL = store.rootURL else {
+                info = GitRepoInfo(isRepository: false, branch: "-", remoteURL: nil)
+                statuses = []
+                return
             }
+            let git = GitRepository(localURL: rootURL)
+            info = await git.readRepoInfo()
+            statuses = (try? await git.fetchStatus()) ?? []
+        }
+        .alert(
+            settings.s(.notice),
+            isPresented: Binding(
+                get: { errorMessage != nil },
+                set: { if !$0 { errorMessage = nil } }
+            )
+        ) {
+            Button(settings.s(.ok)) { errorMessage = nil }
+        } message: {
+            Text(errorMessage ?? "")
         }
     }
 }
@@ -151,7 +167,7 @@ struct DiffView: View {
     var body: some View {
         ScrollView([.vertical, .horizontal]) {
             Text(diffText.isEmpty ? settings.s(.gitNoDiff) : diffText)
-                .font(.system(.footnote, design: .monospaced))
+                .font(.compatMono(.footnote))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding()
         }

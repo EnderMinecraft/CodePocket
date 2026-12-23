@@ -2,7 +2,7 @@ name: CodePocket
 options:
   bundleIdPrefix: com.3nderdev
   deploymentTarget:
-    iOS: "16.0"
+    iOS: "15.0"
 
 packages:
   Runestone:
