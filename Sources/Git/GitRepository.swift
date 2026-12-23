@@ -130,7 +130,8 @@ actor GitRepository {
 
     func switchBranch(to branchName: String) async throws {
         let repo = try Repository(at: localURL)
-        try repo.switch(to: branchName)
+        let branch = try repo.branch.get(named: branchName)
+        try repo.switch(to: branch)
     }
 
     // Trích xuất an toàn path & loại thay đổi từ SwiftGitX StatusEntry.
