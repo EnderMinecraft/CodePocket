@@ -26,6 +26,9 @@ final class AppSettings: ObservableObject {
     @AppStorage("editorShowQuickBar") var showQuickActionBar: Bool = true {
         willSet { objectWillChange.send() }
     }
+    @AppStorage("forcePadLayout") var forcePadLayout: Bool = false {
+        willSet { objectWillChange.send() }
+    }
 
     var language: AppLanguage {
         get { AppLanguage(rawValue: languageRaw) ?? .system }

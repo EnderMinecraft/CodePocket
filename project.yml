@@ -11,6 +11,9 @@ packages:
   TreeSitterLanguages:
     url: https://github.com/simonbs/TreeSitterLanguages.git
     branch: main
+  SwiftGitX:
+    url: https://github.com/ibrahimcetin/SwiftGitX.git
+    exactVersion: "0.4.0"
 
 targets:
   CodePocket:
@@ -41,3 +44,5 @@ targets:
         product: TreeSitterHTMLRunestone
       - package: TreeSitterLanguages
         product: TreeSitterJSONRunestone
+      - package: SwiftGitX
+        product: SwiftGitX

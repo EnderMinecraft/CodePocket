@@ -25,7 +25,7 @@ struct ContentView: View {
 
     var body: some View {
         Group {
-            if sizeClass == .compact {
+            if sizeClass == .compact && !settings.forcePadLayout {
                 compactRoot
             } else {
                 regularRoot
@@ -38,7 +38,7 @@ struct ContentView: View {
         .sheet(isPresented: $showGlobalSearch) {
             GlobalSearchView { url in
                 store.openFile(url)
-                if sizeClass == .compact {
+                if sizeClass == .compact && !settings.forcePadLayout {
                     pushEditorOnCompact = true
                 }
             }
@@ -53,7 +53,7 @@ struct ContentView: View {
         .sheet(isPresented: $showCommandPalette) {
             CommandPaletteView(commands: paletteCommands) { url in
                 store.openFile(url)
-                if sizeClass == .compact {
+                if sizeClass == .compact && !settings.forcePadLayout {
                     pushEditorOnCompact = true
                 }
             }
@@ -76,7 +76,7 @@ struct ContentView: View {
         ) { result in
             if case .success(let urls) = result, let url = urls.first {
                 store.openSingleFile(url)
-                if sizeClass == .compact, store.activeTabID != nil {
+                if sizeClass == .compact && !settings.forcePadLayout, store.activeTabID != nil {
                     pushEditorOnCompact = true
                 }
             }
@@ -88,7 +88,7 @@ struct ContentView: View {
             Button(settings.s(.create)) {
                 store.createNewFile(named: newItemName)
                 newItemName = ""
-                if sizeClass == .compact, store.activeTabID != nil {
+                if sizeClass == .compact && !settings.forcePadLayout, store.activeTabID != nil {
                     pushEditorOnCompact = true
                 }
             }
@@ -216,7 +216,7 @@ struct ContentView: View {
         }
         if store.activeTabID != nil {
             list.append(PaletteCommand(title: settings.s(.find), icon: "magnifyingglass") {
-                if sizeClass == .compact { pushEditorOnCompact = true }
+                if sizeClass == .compact && !settings.forcePadLayout { pushEditorOnCompact = true }
                 showFindReplace = true
             })
             list.append(PaletteCommand(title: settings.s(.save), icon: "square.and.arrow.down") { store.saveActiveTab() })
@@ -245,7 +245,7 @@ struct ContentView: View {
                 errorMessage: store.lastError?.localized(in: settings.language),
                 onSelectFile: { url in
                     store.openFile(url)
-                    if sizeClass == .compact {
+                    if sizeClass == .compact && !settings.forcePadLayout {
                         pushEditorOnCompact = true
                     }
                 },

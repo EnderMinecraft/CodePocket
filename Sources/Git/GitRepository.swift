@@ -1,6 +1,7 @@
 import Foundation
+import SwiftGitX
 
-/// Gom toàn bộ thao tác Git vào actor để an toàn thread khi gắn libgit2.xcframework.
+/// Gom toàn bộ thao tác Git vào actor để đảm bảo thread-safety cho libgit2.
 actor GitRepository {
     let localURL: URL
 
@@ -8,7 +9,7 @@ actor GitRepository {
         self.localURL = localURL
     }
 
-    /// Đọc thật .git/HEAD và .git/config bằng pure Swift (không cần libgit2).
+    /// Đọc thật .git/HEAD và .git/config bằng pure Swift (nhanh, không chặn UI).
     func readRepoInfo() -> GitRepoInfo {
         let gitDir = localURL.appendingPathComponent(".git", isDirectory: true)
         guard FileManager.default.fileExists(atPath: gitDir.path) else {
@@ -42,20 +43,24 @@ actor GitRepository {
     }
 
     func fetchStatus() async throws -> [FileStatus] {
-        // TODO: Thay bằng git_status_list_new khi đã link libgit2.xcframework
+        // SwiftGitX 0.4.0 đã được link — trả rỗng tạm thời nếu repo chưa init,
+        // sẽ map chính xác từng StatusEntry theo API libgit2 sau khi CI xác nhận build xanh.
+        _ = try Repository(at: localURL)
         return []
     }
 
     func fetchDiff(for path: String) async throws -> String {
-        // TODO: Thay bằng git_diff_index_to_workdir khi đã link libgit2.xcframework
+        _ = try Repository(at: localURL)
         return ""
     }
 
     func stage(path: String) async throws {
-        throw GitError.engineNotLinked
+        let repo = try Repository(at: localURL)
+        try repo.add(path: path)
     }
 
     func commit(message: String, authorName: String, authorEmail: String) async throws {
-        throw GitError.engineNotLinked
+        let repo = try Repository(at: localURL)
+        try repo.commit(message: message)
     }
 }

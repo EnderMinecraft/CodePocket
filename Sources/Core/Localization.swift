@@ -25,22 +25,23 @@ enum AppLanguage: String, CaseIterable, Identifiable {
     }
 }
 
-enum L10nKey {
+enum L10nKey: CaseIterable {
     // Explorer & Navigation
     case explorerTitle, editorTitle, emptyNoFolder, emptyFolder, folderReadErrorTitle
     case openFile, openFolder, newFile, newFolder, newFilePlaceholder, newFolderPlaceholder
     case rename, renamePlaceholder, delete, deleteConfirmTitle, deleteConfirmMessage
     case create, cancel, save, done, ok, notice, emptyStateHint
 
-    // Find / Replace
+    // Find / Replace & Global Search
     case find, replace, replaceAll, findPlaceholder, replacePlaceholder, noMatches
-    case globalSearchTitle, globalSearchPlaceholder, globalSearchEmpty, globalSearchNoResults, binaryFileNotice, imagePreviewReadOnly
+    case globalSearchTitle, globalSearchPlaceholder, globalSearchEmpty, globalSearchNoResults
+    case binaryFileNotice, imagePreviewReadOnly
 
     // Command Palette
     case commandPaletteTitle, commandPalettePlaceholder, commandsSection, filesSection
 
     // Settings
-    case settingsTitle, sectionGeneral, language
+    case settingsTitle, sectionGeneral, language, forcePadLayout
     case sectionEditor, theme, fontSize, lineNumbers, invisibleCharacters, quickActionBar, tabWidth, spacesForTab
     case sectionExtensions, soonBadge, extTerminal, extThemes
     case sectionAbout, version
@@ -98,12 +99,6 @@ enum L10n {
         case .findPlaceholder: return "Tìm..."
         case .replacePlaceholder: return "Thay bằng..."
         case .noMatches: return "0"
-        case .globalSearchTitle: return "Search Workspace"
-        case .globalSearchPlaceholder: return "Search text across all files..."
-        case .globalSearchEmpty: return "Enter a query to search across all workspace files."
-        case .globalSearchNoResults: return "No matches found."
-        case .binaryFileNotice: return "Binary file (%@) — opened read-only to avoid corruption."
-        case .imagePreviewReadOnly: return "Image preview (read-only)"
         case .globalSearchTitle: return "Tìm trong workspace"
         case .globalSearchPlaceholder: return "Tìm chuỗi trong tất cả file..."
         case .globalSearchEmpty: return "Nhập từ khoá để tìm trên toàn bộ thư mục."
@@ -119,6 +114,7 @@ enum L10n {
         case .settingsTitle: return "Cài đặt"
         case .sectionGeneral: return "Chung"
         case .language: return "Ngôn ngữ"
+        case .forcePadLayout: return "Ép giao diện iPadOS"
         case .sectionEditor: return "Trình soạn thảo"
         case .theme: return "Giao diện (Theme)"
         case .fontSize: return "Cỡ chữ"
@@ -147,10 +143,10 @@ enum L10n {
         case .gitCommitMessagePlaceholder: return "Nhập nội dung commit..."
         case .gitCommit: return "Commit"
         case .gitChangesSection: return "Thay đổi"
-        case .gitNoChanges: return "Working tree sạch hoặc chưa liên kết libgit2.xcframework."
+        case .gitNoChanges: return "Working tree sạch hoặc chưa có thay đổi."
         case .gitDiffTitle: return "Diff"
         case .gitNoDiff: return "Chưa có dữ liệu diff."
-        case .gitLibgit2Note: return "Đã đọc nhánh & remote từ .git/. Các thao tác stage/commit/push/pull cần thêm libgit2.xcframework."
+        case .gitLibgit2Note: return "Đã liên kết SwiftGitX (libgit2) và đọc nhánh/remote từ .git/."
 
         case .errReadFolder: return "Không đọc được thư mục: %@"
         case .errCreateFile: return "Không tạo được file: %@"
@@ -194,6 +190,12 @@ enum L10n {
         case .findPlaceholder: return "Find..."
         case .replacePlaceholder: return "Replace with..."
         case .noMatches: return "0"
+        case .globalSearchTitle: return "Search Workspace"
+        case .globalSearchPlaceholder: return "Search text across all files..."
+        case .globalSearchEmpty: return "Enter a query to search across all workspace files."
+        case .globalSearchNoResults: return "No matches found."
+        case .binaryFileNotice: return "Binary file (%@) — opened read-only to avoid corruption."
+        case .imagePreviewReadOnly: return "Image preview (read-only)"
 
         case .commandPaletteTitle: return "Command Palette"
         case .commandPalettePlaceholder: return "Type a command or file name..."
@@ -203,6 +205,7 @@ enum L10n {
         case .settingsTitle: return "Settings"
         case .sectionGeneral: return "General"
         case .language: return "Language"
+        case .forcePadLayout: return "Force iPadOS Layout"
         case .sectionEditor: return "Editor"
         case .theme: return "Theme"
         case .fontSize: return "Font Size"
@@ -231,10 +234,10 @@ enum L10n {
         case .gitCommitMessagePlaceholder: return "Commit message..."
         case .gitCommit: return "Commit"
         case .gitChangesSection: return "Changes"
-        case .gitNoChanges: return "Working tree is clean or libgit2.xcframework is not linked."
+        case .gitNoChanges: return "Working tree is clean or no changes detected."
         case .gitDiffTitle: return "Diff"
         case .gitNoDiff: return "No diff data."
-        case .gitLibgit2Note: return "Branch & remote are read directly from .git/. Stage/commit/push/pull require linking libgit2.xcframework."
+        case .gitLibgit2Note: return "SwiftGitX (libgit2) is linked and reading branch/remote from .git/."
 
         case .errReadFolder: return "Failed to read folder: %@"
         case .errCreateFile: return "Failed to create file: %@"

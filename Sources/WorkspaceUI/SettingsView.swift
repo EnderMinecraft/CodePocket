@@ -31,6 +31,7 @@ struct SettingsView: View {
                         Text(lang.displayName(in: settings.language)).tag(lang.rawValue)
                     }
                 }
+                Toggle(settings.s(.forcePadLayout), isOn: $settings.forcePadLayout)
             }
 
             Section(settings.s(.sectionEditor)) {
