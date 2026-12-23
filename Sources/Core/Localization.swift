@@ -56,12 +56,17 @@ enum L10nKey: CaseIterable {
     case gitTokenPlaceholder, gitSaveToken, gitTokenSaved, gitCommitSection, gitCommitMessagePlaceholder
     case gitCommit, gitChangesSection, gitNoChanges, gitDiffTitle, gitNoDiff
     case gitRefresh, gitStage, gitStageAll, gitHistorySection, gitNoCommits, gitBranchesSection
+    case gitCloneSection, gitCloneURLPlaceholder, gitCloneFolderPlaceholder, gitClone, gitInvalidURL
+    case gitPush, gitFetch, gitPushDone, gitFetchDone
 
-    // Terminal & SSH (Stage 3)
+    // Terminal, SSH & SFTP (Stage 3)
     case terminalTitle, terminalLocal, terminalClear
     case sshTitle, sshSavedHosts, sshNewHost, sshNamePlaceholder, sshHostPlaceholder
     case sshPortPlaceholder, sshUsernamePlaceholder, sshPasswordPlaceholder
     case sshConnect, sshSaveAndConnect, sshDisconnect, sshConnecting, sshFailed
+    case sshAuthMethod, sshAuthPassword, sshAuthKey, sshKeyHint
+    case sshSecuritySection, sshResetKnownHosts, sshKnownHostsCleared
+    case sftpSaved, sftpBack
 
     // Errors
     case errReadFolder, errCreateFile, errCreateFolder, errRename, errDelete, errOpenFile, errSaveFailed
@@ -179,6 +184,15 @@ enum L10n {
         case .gitHistorySection: return "Lịch sử commit"
         case .gitNoCommits: return "Chưa có commit nào."
         case .gitBranchesSection: return "Chuyển nhánh"
+        case .gitCloneSection: return "Clone Repository"
+        case .gitCloneURLPlaceholder: return "https://github.com/user/repo.git"
+        case .gitCloneFolderPlaceholder: return "Tên thư mục (tuỳ chọn)"
+        case .gitClone: return "Clone"
+        case .gitInvalidURL: return "URL repository không hợp lệ."
+        case .gitPush: return "Push"
+        case .gitFetch: return "Fetch"
+        case .gitPushDone: return "Đã push lên remote."
+        case .gitFetchDone: return "Đã fetch từ remote."
 
         case .terminalTitle: return "Terminal"
         case .terminalLocal: return "Local"
@@ -196,6 +210,15 @@ enum L10n {
         case .sshDisconnect: return "Ngắt kết nối"
         case .sshConnecting: return "Đang kết nối"
         case .sshFailed: return "Lỗi SSH"
+        case .sshAuthMethod: return "Xác thực"
+        case .sshAuthPassword: return "Mật khẩu"
+        case .sshAuthKey: return "SSH Key"
+        case .sshKeyHint: return "Dán OpenSSH Ed25519 private key (không passphrase) hoặc Base64 32-byte seed."
+        case .sshSecuritySection: return "Bảo mật Host Key (TOFU)"
+        case .sshResetKnownHosts: return "Xoá toàn bộ Known Hosts"
+        case .sshKnownHostsCleared: return "Đã xoá danh sách fingerprint đã lưu."
+        case .sftpSaved: return "Đã lưu file lên server."
+        case .sftpBack: return "Quay lại"
 
         case .errReadFolder: return "Không đọc được thư mục: %@"
         case .errCreateFile: return "Không tạo được file: %@"
@@ -307,6 +330,15 @@ enum L10n {
         case .gitHistorySection: return "Recent Commits"
         case .gitNoCommits: return "No commits yet."
         case .gitBranchesSection: return "Switch Branch"
+        case .gitCloneSection: return "Clone Repository"
+        case .gitCloneURLPlaceholder: return "https://github.com/user/repo.git"
+        case .gitCloneFolderPlaceholder: return "Folder name (optional)"
+        case .gitClone: return "Clone"
+        case .gitInvalidURL: return "Invalid repository URL."
+        case .gitPush: return "Push"
+        case .gitFetch: return "Fetch"
+        case .gitPushDone: return "Pushed to remote."
+        case .gitFetchDone: return "Fetched from remote."
 
         case .terminalTitle: return "Terminal"
         case .terminalLocal: return "Local"
@@ -324,6 +356,15 @@ enum L10n {
         case .sshDisconnect: return "Disconnect"
         case .sshConnecting: return "Connecting"
         case .sshFailed: return "SSH Error"
+        case .sshAuthMethod: return "Auth"
+        case .sshAuthPassword: return "Password"
+        case .sshAuthKey: return "SSH Key"
+        case .sshKeyHint: return "Paste an unencrypted OpenSSH Ed25519 private key or 32-byte Base64 seed."
+        case .sshSecuritySection: return "Host Key Security (TOFU)"
+        case .sshResetKnownHosts: return "Reset Known Hosts"
+        case .sshKnownHostsCleared: return "Saved host fingerprints cleared."
+        case .sftpSaved: return "Saved file to remote host."
+        case .sftpBack: return "Back"
 
         case .errReadFolder: return "Failed to read folder: %@"
         case .errCreateFile: return "Failed to create file: %@"

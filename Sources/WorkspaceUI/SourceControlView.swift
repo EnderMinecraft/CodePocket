@@ -13,7 +13,13 @@ struct SourceControlView: View {
     @State private var host = "github.com"
     @State private var token = ""
     @State private var tokenSavedNotice = false
+    @State private var statusNotice: String?
     @State private var errorMessage: String?
+    @State private var isWorking = false
+
+    // Clone fields
+    @State private var cloneURLString = ""
+    @State private var cloneFolderName = ""
 
     private let auth = GitAuthProvider()
 
@@ -75,10 +81,37 @@ struct SourceControlView: View {
                                 Label(settings.s(.gitBranchesSection), systemImage: "arrow.triangle.branch")
                             }
                         }
-                        Button {
-                            Task { await reloadGit(rootURL: rootURL) }
-                        } label: {
-                            Label(settings.s(.gitRefresh), systemImage: "arrow.clockwise")
+                        HStack(spacing: 8) {
+                            Button {
+                                Task { await runRemoteAction(isPush: false, rootURL: rootURL) }
+                            } label: {
+                                Label(settings.s(.gitFetch), systemImage: "arrow.down.circle")
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(isWorking)
+
+                            Button {
+                                Task { await runRemoteAction(isPush: true, rootURL: rootURL) }
+                            } label: {
+                                Label(settings.s(.gitPush), systemImage: "arrow.up.circle")
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(isWorking)
+
+                            Spacer()
+
+                            Button {
+                                Task { await reloadGit(rootURL: rootURL) }
+                            } label: {
+                                Image(systemName: "arrow.clockwise")
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(settings.s(.gitRefresh))
+                        }
+                        if let statusNotice {
+                            Text(statusNotice)
+                                .font(.caption)
+                                .foregroundStyle(.green)
                         }
                     } else {
                         Text(settings.s(.gitNotARepo))
@@ -207,6 +240,26 @@ struct SourceControlView: View {
                 }
             }
 
+            Section(settings.s(.gitCloneSection)) {
+                TextField(settings.s(.gitCloneURLPlaceholder), text: $cloneURLString)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.URL)
+                TextField(settings.s(.gitCloneFolderPlaceholder), text: $cloneFolderName)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                Button {
+                    Task { await performClone() }
+                } label: {
+                    if isWorking {
+                        ProgressView()
+                    } else {
+                        Label(settings.s(.gitClone), systemImage: "square.and.arrow.down.on.square")
+                    }
+                }
+                .disabled(isWorking || cloneURLString.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+
             Section(settings.s(.gitTokenSection)) {
                 TextField(settings.s(.gitHostPlaceholder), text: $host)
                     .textInputAutocapitalization(.never)
@@ -252,6 +305,55 @@ struct SourceControlView: View {
     }
 
     @MainActor
+    private func runRemoteAction(isPush: Bool, rootURL: URL) async {
+        isWorking = true
+        statusNotice = nil
+        defer { isWorking = false }
+        let git = GitRepository(localURL: rootURL)
+        do {
+            if isPush {
+                try await git.push()
+                statusNotice = settings.s(.gitPushDone)
+            } else {
+                try await git.fetchRemote()
+                statusNotice = settings.s(.gitFetchDone)
+            }
+            await reloadGit(rootURL: rootURL)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func performClone() async {
+        let trimmed = cloneURLString.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let remoteURL = URL(string: trimmed) else {
+            errorMessage = settings.s(.gitInvalidURL)
+            return
+        }
+        let defaultName = remoteURL.deletingPathExtension().lastPathComponent
+        let folderName = cloneFolderName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? (defaultName.isEmpty ? "repo" : defaultName)
+            : cloneFolderName.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        guard let docsURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
+            return
+        }
+        let targetURL = docsURL.appendingPathComponent(folderName, isDirectory: true)
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            try await GitRepository.cloneRepository(from: remoteURL, to: targetURL)
+            cloneURLString = ""
+            cloneFolderName = ""
+            store.openFolder(targetURL)
+            await reloadGit(rootURL: targetURL)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    @MainActor
     private func reloadGit(rootURL: URL) async {
         let git = GitRepository(localURL: rootURL)
         info = await git.readRepoInfo()
@@ -283,10 +385,26 @@ struct DiffView: View {
 
     var body: some View {
         ScrollView([.vertical, .horizontal]) {
-            Text(diffText.isEmpty ? settings.s(.gitNoDiff) : diffText)
-                .font(.compatMono(.footnote))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding()
+            if diffText.isEmpty {
+                Text(settings.s(.gitNoDiff))
+                    .font(.compatMono(.footnote))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding()
+            } else {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(diffText.components(separatedBy: "\n").enumerated()), id: \.offset) { _, line in
+                        Text(line.isEmpty ? " " : line)
+                            .font(.compatMono(.caption))
+                            .foregroundStyle(color(for: line))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 1)
+                            .background(background(for: line))
+                    }
+                }
+                .padding(.vertical, 8)
+            }
         }
         .navigationTitle(filePath)
         .navigationBarTitleDisplayMode(.inline)
@@ -294,5 +412,21 @@ struct DiffView: View {
             let git = GitRepository(localURL: repoURL)
             diffText = (try? await git.fetchDiff(for: filePath)) ?? ""
         }
+    }
+
+    private func color(for line: String) -> Color {
+        if line.hasPrefix("@@") { return .cyan }
+        if line.hasPrefix("+++") || line.hasPrefix("---") { return .secondary }
+        if line.hasPrefix("+") { return .green }
+        if line.hasPrefix("-") { return .red }
+        return .primary
+    }
+
+    private func background(for line: String) -> Color {
+        if line.hasPrefix("+++") || line.hasPrefix("---") { return .clear }
+        if line.hasPrefix("+") { return Color.green.opacity(0.14) }
+        if line.hasPrefix("-") { return Color.red.opacity(0.14) }
+        if line.hasPrefix("@@") { return Color.cyan.opacity(0.10) }
+        return .clear
     }
 }

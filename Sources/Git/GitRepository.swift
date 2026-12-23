@@ -9,6 +9,11 @@ actor GitRepository {
         self.localURL = localURL
     }
 
+    /// Clone một remote repository bằng SwiftGitX 0.4.0.
+    static func cloneRepository(from remoteURL: URL, to destinationURL: URL) async throws {
+        _ = try await Repository.clone(from: remoteURL, to: destinationURL)
+    }
+
     /// Đọc thật .git/HEAD, .git/config và danh sách branch cục bộ bằng pure Swift.
     func readRepoInfo() -> GitRepoInfo {
         let gitDir = localURL.appendingPathComponent(".git", isDirectory: true)
@@ -92,25 +97,62 @@ actor GitRepository {
         return nodes
     }
 
+    /// Trạng thái file thật qua `repo.diff(to: .workingTree)` của SwiftGitX 0.4.0.
     func fetchStatus() async throws -> [FileStatus] {
         let repo = try Repository(at: localURL)
-        let entries = try repo.status()
-        var results: [FileStatus] = []
-        for entry in entries {
-            if let parsed = Self.extractStatus(from: entry) {
-                results.append(parsed)
+        let diff = try repo.diff(to: .workingTree)
+        var byPath: [String: FileStatus] = [:]
+
+        for delta in diff.changes {
+            let path = delta.newFile.path.isEmpty ? delta.oldFile.path : delta.newFile.path
+            guard !path.isEmpty else { continue }
+            let kind: FileChangeKind
+            switch delta.type {
+            case .added:
+                kind = .added
+            case .deleted:
+                kind = .deleted
+            case .untracked:
+                kind = .untracked
+            default:
+                kind = .modified
             }
+            byPath[path] = FileStatus(path: path, kind: kind, isStaged: false)
         }
-        return results.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+
+        return byPath.values.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
     }
 
+    /// Diff thật so với HEAD qua `SwiftGitX` `repo.diff(to: .workingTree)` & `repo.patch(from:)`.
     func fetchDiff(for path: String) async throws -> String {
-        let fileURL = localURL.appendingPathComponent(path)
-        guard let content = try? String(contentsOf: fileURL, encoding: .utf8) else {
-            return ""
+        let repo = try Repository(at: localURL)
+        let diff = try repo.diff(to: .workingTree)
+
+        if let patch = diff.patches.first(where: { $0.delta.newFile.path == path || $0.delta.oldFile.path == path }) {
+            return formatPatch(patch)
         }
-        let previewLines = content.components(separatedBy: .newlines).prefix(120)
-        return "+++ \(path)\n" + previewLines.map { " \($0)" }.joined(separator: "\n")
+        if let delta = diff.changes.first(where: { $0.newFile.path == path || $0.oldFile.path == path }),
+           let patch = try repo.patch(from: delta) {
+            return formatPatch(patch)
+        }
+        return ""
+    }
+
+    private func formatPatch(_ patch: Patch) -> String {
+        var lines: [String] = []
+        let oldPath = patch.delta.oldFile.path
+        let newPath = patch.delta.newFile.path
+        lines.append("--- a/\(oldPath.isEmpty ? newPath : oldPath)")
+        lines.append("+++ b/\(newPath.isEmpty ? oldPath : newPath)")
+
+        for hunk in patch.hunks {
+            lines.append(hunk.header.trimmingCharacters(in: .newlines))
+            for line in hunk.lines {
+                let text = line.content.hasSuffix("\n") ? String(line.content.dropLast()) : line.content
+                lines.append("\(line.type.rawValue)\(text)")
+            }
+        }
+        return lines.joined(separator: "\n")
     }
 
     func stage(path: String) async throws {
@@ -134,64 +176,14 @@ actor GitRepository {
         try repo.switch(to: branch)
     }
 
-    // Trích xuất an toàn path & loại thay đổi từ SwiftGitX StatusEntry.
-    private static func extractStatus(from entry: Any) -> FileStatus? {
-        let mirror = Mirror(reflecting: entry)
-        var statusString = ""
-        var indexPath: String?
-        var workingPath: String?
-
-        for child in mirror.children {
-            guard let label = child.label else { continue }
-            if label == "status" {
-                statusString = String(describing: child.value).lowercased()
-            } else if label == "index" {
-                indexPath = extractDeltaPath(from: child.value)
-            } else if label == "workingTree" || label == "workingtree" {
-                workingPath = extractDeltaPath(from: child.value)
-            }
-        }
-
-        let path = workingPath ?? indexPath
-        guard let finalPath = path, !finalPath.isEmpty else { return nil }
-
-        let kind: FileChangeKind
-        if statusString.contains("deleted") {
-            kind = .deleted
-        } else if statusString.contains("untracked") || statusString.contains("worktreenew") {
-            kind = .untracked
-        } else if statusString.contains("indexnew") || statusString.contains("added") {
-            kind = .added
-        } else {
-            kind = .modified
-        }
-
-        let isStaged = indexPath != nil && !statusString.contains("worktree")
-        return FileStatus(path: finalPath, kind: kind, isStaged: isStaged)
+    func push() async throws {
+        let repo = try Repository(at: localURL)
+        try await repo.push()
     }
 
-    private static func extractDeltaPath(from value: Any) -> String? {
-        let mirror = Mirror(reflecting: value)
-        let target: Any
-        if mirror.displayStyle == .optional {
-            guard let unwrapped = mirror.children.first?.value else { return nil }
-            target = unwrapped
-        } else {
-            target = value
-        }
-
-        let deltaMirror = Mirror(reflecting: target)
-        for child in deltaMirror.children {
-            guard let label = child.label else { continue }
-            if label == "newFile" || label == "oldFile" {
-                let fileMirror = Mirror(reflecting: child.value)
-                for fChild in fileMirror.children where fChild.label == "path" {
-                    if let p = fChild.value as? String, !p.isEmpty {
-                        return p
-                    }
-                }
-            }
-        }
-        return nil
+    /// Fetch từ remote (`SwiftGitX 0.4.0` chưa bọc sẵn `pull` merge cao cấp).
+    func fetchRemote() async throws {
+        let repo = try Repository(at: localURL)
+        try await repo.fetch()
     }
 }

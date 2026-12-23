@@ -13,7 +13,7 @@ final class TerminalSessionController: ObservableObject {
     @Published var cols: Int = 80
     @Published var rows: Int = 24
 
-    private let sshService = SSHService()
+    let sshService = SSHService()
     private var localLineBuffer = ""
     private var didPrintWelcome = false
 
@@ -36,7 +36,7 @@ final class TerminalSessionController: ObservableObject {
         }
     }
 
-    func connectSSH(profile: SSHProfile, password: String) {
+    func connectSSH(profile: SSHProfile, secret: String) {
         activeProfile = profile
         state = .connecting(profile.displayLabel)
         writeLocal("\r\nConnecting to \(profile.username)@\(profile.host):\(profile.port)...\r\n")
@@ -47,7 +47,7 @@ final class TerminalSessionController: ObservableObject {
             do {
                 try await sshService.connect(
                     profile: profile,
-                    password: password,
+                    secret: secret,
                     cols: currentCols,
                     rows: currentRows,
                     onOutput: { [weak self] bytes in
@@ -101,7 +101,7 @@ final class TerminalSessionController: ObservableObject {
 
         // Built-in lightweight local command loop over WorkspaceStore.
         for byte in data {
-            if byte == 0x0D || byte == 0x0A { // Enter
+            if byte == 0x0D || byte == 0x0A {
                 writeLocal("\r\n")
                 let cmd = localLineBuffer
                 localLineBuffer = ""
@@ -109,12 +109,12 @@ final class TerminalSessionController: ObservableObject {
                 if case .local = state {
                     printPrompt()
                 }
-            } else if byte == 0x7F || byte == 0x08 { // Backspace
+            } else if byte == 0x7F || byte == 0x08 {
                 if !localLineBuffer.isEmpty {
                     localLineBuffer.removeLast()
                     writeLocal("\u{08} \u{08}")
                 }
-            } else if byte == 0x03 { // Ctrl+C
+            } else if byte == 0x03 {
                 localLineBuffer = ""
                 writeLocal("^C\r\n")
                 printPrompt()

@@ -7,6 +7,7 @@ struct TerminalPanelView: View {
     @ObservedObject var controller: TerminalSessionController
     @StateObject private var profileStore = SSHProfileStore()
     @State private var showSSHSheet = false
+    @State private var showSFTPSheet = false
 
     let onClose: () -> Void
 
@@ -20,9 +21,16 @@ struct TerminalPanelView: View {
         }
         .background(Color(red: 0.08, green: 0.09, blue: 0.11))
         .sheet(isPresented: $showSSHSheet) {
-            SSHConnectionSheet(profileStore: profileStore) { profile, password in
-                controller.connectSSH(profile: profile, password: password)
+            SSHConnectionSheet(profileStore: profileStore) { profile, secret in
+                controller.connectSSH(profile: profile, secret: secret)
             }
+            .environmentObject(settings)
+        }
+        .sheet(isPresented: $showSFTPSheet) {
+            SFTPBrowserView(
+                sshService: controller.sshService,
+                hostLabel: controller.activeProfile?.displayLabel ?? "SSH"
+            )
             .environmentObject(settings)
         }
     }
@@ -39,7 +47,25 @@ struct TerminalPanelView: View {
             Spacer()
 
             switch controller.state {
-            case .connected, .connecting:
+            case .connected:
+                Button {
+                    showSFTPSheet = true
+                } label: {
+                    Label("SFTP", systemImage: "folder.badge.gearshape")
+                        .font(.caption2.weight(.medium))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+
+                Button {
+                    controller.disconnectSSH()
+                } label: {
+                    Label(settings.s(.sshDisconnect), systemImage: "eject")
+                        .font(.caption2.weight(.medium))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+            case .connecting:
                 Button {
                     controller.disconnectSSH()
                 } label: {
