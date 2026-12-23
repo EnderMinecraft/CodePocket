@@ -4,6 +4,7 @@ import UIKit
 struct NonTextTabView: View {
     @EnvironmentObject private var settings: AppSettings
     let tab: EditorTab
+    var onForceOpenLarge: (() -> Void)? = nil
 
     var body: some View {
         VStack(spacing: 14) {
@@ -23,6 +24,8 @@ struct NonTextTabView: View {
                 }
             case .binary(let bytes):
                 binaryPlaceholder(bytes: bytes)
+            case .tooLarge(let bytes):
+                tooLargePlaceholder(bytes: bytes)
             case .text:
                 EmptyView()
             }
@@ -44,6 +47,28 @@ struct NonTextTabView: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 28)
+        }
+    }
+
+    private func tooLargePlaceholder(bytes: Int64) -> some View {
+        let formatted = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+        return VStack(spacing: 12) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 42))
+                .foregroundStyle(.orange)
+            Text(tab.name)
+                .font(.headline)
+            Text(settings.f(.largeFileNotice, formatted))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 28)
+            if let onForceOpenLarge {
+                Button(settings.s(.openAnyway)) {
+                    onForceOpenLarge()
+                }
+                .buttonStyle(.borderedProminent)
+            }
         }
     }
 }

@@ -5,6 +5,8 @@ struct FileTreeView: View {
     let nodes: [FileNode]
     let hasRootFolder: Bool
     let errorMessage: String?
+    var gitStatuses: [String: FileChangeKind] = [:]
+    var relativePathProvider: ((URL) -> String)? = nil
     let onSelectFile: (URL) -> Void
     let onRename: (FileNode) -> Void
     let onDelete: (FileNode) -> Void
@@ -63,17 +65,38 @@ struct FileTreeView: View {
             Label(node.name, systemImage: "folder.fill")
                 .foregroundStyle(.yellow)
         } else {
+            let relPath = relativePathProvider?(node.url) ?? node.name
+            let status = gitStatuses[relPath]
             Button {
                 onSelectFile(node.url)
             } label: {
-                HStack {
+                HStack(spacing: 6) {
                     Label(node.name, systemImage: "doc.text")
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(status == .deleted ? .red : .primary)
+                        .lineLimit(1)
                     Spacer()
+                    if let status {
+                        Text(status.badge)
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundStyle(badgeColor(for: status))
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(badgeColor(for: status).opacity(0.16))
+                            .clipShape(RoundedRectangle(cornerRadius: 3))
+                    }
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+        }
+    }
+
+    private func badgeColor(for kind: FileChangeKind) -> Color {
+        switch kind {
+        case .modified: return .orange
+        case .added: return .green
+        case .deleted: return .red
+        case .untracked: return .mint
         }
     }
 }

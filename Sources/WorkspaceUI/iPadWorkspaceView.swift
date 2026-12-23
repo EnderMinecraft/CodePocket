@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 enum SidebarTab: String, CaseIterable, Identifiable {
     case explorer
@@ -32,12 +33,18 @@ struct iPadWorkspaceView: View {
     let onNewFolder: () -> Void
     let onRenameNode: (FileNode) -> Void
     let onDeleteNode: (FileNode) -> Void
+    let onRequestCloseTab: (EditorTab) -> Void
 
     @State private var selectedTab: SidebarTab = .explorer
     @State private var showSidebar = true
     @State private var sidebarWidth: CGFloat = 270
     @State private var dragStartWidth: CGFloat?
     @State private var gitBranch: String = "-"
+
+    // Split Editor state
+    @State private var isSplitEnabled = false
+    @State private var secondaryTabID: URL?
+    @StateObject private var secondaryController = EditorController()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -62,6 +69,7 @@ struct iPadWorkspaceView: View {
         }
         .background(Color(uiColor: .systemBackground))
         .background(shortcutHost)
+        .onDrop(of: [UTType.fileURL], isTargeted: nil, perform: handleDrop)
         .task(id: store.rootURL) {
             guard let rootURL = store.rootURL else {
                 gitBranch = "-"
@@ -70,6 +78,27 @@ struct iPadWorkspaceView: View {
             let info = await GitRepository(localURL: rootURL).readRepoInfo()
             gitBranch = info.isRepository ? info.branch : "-"
         }
+    }
+
+    private func handleDrop(providers: [NSItemProvider]) -> Bool {
+        var accepted = false
+        for provider in providers {
+            if provider.canLoadObject(ofClass: URL.self) {
+                accepted = true
+                _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                    guard let url else { return }
+                    Task { @MainActor in
+                        let isDir = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+                        if isDir {
+                            store.openFolder(url)
+                        } else {
+                            store.openSingleFile(url)
+                        }
+                    }
+                }
+            }
+        }
+        return accepted
     }
 
     // MARK: - Activity Bar
@@ -179,10 +208,30 @@ struct iPadWorkspaceView: View {
                 Divider()
 
                 List {
+                    if store.rootURL == nil && !store.recentWorkspaces.isEmpty {
+                        Section(settings.s(.recentWorkspaces)) {
+                            ForEach(store.recentWorkspaces) { item in
+                                Button {
+                                    store.openRecent(item)
+                                } label: {
+                                    Label(item.name, systemImage: "folder.badge.clock")
+                                        .lineLimit(1)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            Button(settings.s(.clearRecents), role: .destructive) {
+                                store.clearRecents()
+                            }
+                            .font(.caption)
+                        }
+                    }
+
                     FileTreeView(
                         nodes: store.tree,
                         hasRootFolder: store.rootURL != nil,
                         errorMessage: store.lastError?.localized(in: settings.language),
+                        gitStatuses: store.gitStatuses,
+                        relativePathProvider: { store.relativePath(for: $0) },
                         onSelectFile: { url in store.openFile(url) },
                         onRename: onRenameNode,
                         onDelete: onDeleteNode
@@ -191,6 +240,7 @@ struct iPadWorkspaceView: View {
                 .listStyle(.sidebar)
                 .refreshable {
                     store.reloadTree()
+                    store.refreshGitStatus()
                 }
             }
 
@@ -243,51 +293,140 @@ struct iPadWorkspaceView: View {
                 }
             }
 
-            ZStack(alignment: .topTrailing) {
-                if let activeTab {
-                    if activeTab.isEditableText {
-                        RunestoneEditorView(
-                            text: Binding(
-                                get: { activeTab.text },
-                                set: { store.updateText($0, for: activeTab.id) }
-                            ),
-                            fileExtension: activeTab.url.pathExtension,
-                            settings: settings,
-                            controller: editorController,
-                            onSave: { store.saveActiveTab() }
-                        )
-                        .id(activeTab.id)
+            HStack(spacing: 0) {
+                primaryEditorPane
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                if isSplitEnabled {
+                    Divider()
+                    secondaryEditorPane
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .safeAreaInset(edge: .bottom, spacing: 0) {
-                            if settings.showQuickActionBar {
-                                QuickActionBar(
-                                    controller: editorController,
-                                    indentString: settings.indentString,
-                                    onFind: { showFindReplace.toggle() },
-                                    onSave: { store.saveActiveTab() }
-                                )
-                            }
+                }
+            }
+        }
+    }
+
+    private var primaryEditorPane: some View {
+        ZStack(alignment: .topTrailing) {
+            if let activeTab {
+                if activeTab.isEditableText {
+                    RunestoneEditorView(
+                        text: Binding(
+                            get: { activeTab.text },
+                            set: { store.updateText($0, for: activeTab.id) }
+                        ),
+                        fileExtension: activeTab.url.pathExtension,
+                        settings: settings,
+                        controller: editorController,
+                        onSave: { store.saveActiveTab() }
+                    )
+                    .id(activeTab.id)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        if settings.showQuickActionBar {
+                            QuickActionBar(
+                                controller: editorController,
+                                indentString: settings.indentString,
+                                onFind: { showFindReplace.toggle() },
+                                onSave: { store.saveActiveTab() }
+                            )
                         }
-                    } else {
-                        NonTextTabView(tab: activeTab)
                     }
                 } else {
-                    emptyState
+                    NonTextTabView(tab: activeTab) {
+                        store.openFile(activeTab.url, forceLargeText: true)
+                    }
+                }
+            } else {
+                emptyState
+            }
+
+            if showFindReplace, let activeTab {
+                FindReplaceBar(
+                    controller: editorController,
+                    onTextChanged: { updated in
+                        store.updateText(updated, for: activeTab.id)
+                    },
+                    onClose: { showFindReplace = false }
+                )
+                .frame(maxWidth: 420)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .shadow(radius: 10)
+                .padding(10)
+            }
+        }
+    }
+
+    private var secondaryEditorPane: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Menu {
+                    ForEach(store.tabs) { tab in
+                        Button {
+                            secondaryTabID = tab.id
+                        } label: {
+                            if tab.id == secondaryTab?.id {
+                                Label(tab.name, systemImage: "checkmark")
+                            } else {
+                                Text(tab.name)
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(secondaryTab?.name ?? settings.s(.editorTitle))
+                            .font(.compatMono(.caption))
+                            .lineLimit(1)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 9))
+                    }
+                }
+                .buttonStyle(.plain)
+
+                Spacer()
+
+                if let sec = secondaryTab, sec.isEditableText {
+                    Button(settings.s(.save)) {
+                        store.saveTab(sec.id)
+                    }
+                    .font(.caption.weight(.semibold))
                 }
 
-                if showFindReplace, let activeTab {
-                    FindReplaceBar(
-                        controller: editorController,
-                        onTextChanged: { updated in
-                            store.updateText(updated, for: activeTab.id)
-                        },
-                        onClose: { showFindReplace = false }
-                    )
-                    .frame(maxWidth: 420)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                    .shadow(radius: 10)
-                    .padding(10)
+                Button {
+                    isSplitEnabled = false
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .bold))
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(settings.s(.closeSplit))
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(Color.black.opacity(0.30))
+            .overlay(alignment: .bottom) { Divider() }
+
+            if let sec = secondaryTab {
+                if sec.isEditableText {
+                    RunestoneEditorView(
+                        text: Binding(
+                            get: { sec.text },
+                            set: { store.updateText($0, for: sec.id) }
+                        ),
+                        fileExtension: sec.url.pathExtension,
+                        settings: settings,
+                        controller: secondaryController,
+                        onSave: { store.saveTab(sec.id) }
+                    )
+                    .id(sec.id)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    NonTextTabView(tab: sec) {
+                        store.openFile(sec.url, forceLargeText: true)
+                    }
+                }
+            } else {
+                emptyState
             }
         }
     }
@@ -297,17 +436,25 @@ struct iPadWorkspaceView: View {
         return store.tabs.first(where: { $0.id == id })
     }
 
+    private var secondaryTab: EditorTab? {
+        if let id = secondaryTabID,
+           let match = store.tabs.first(where: { $0.id == id }) {
+            return match
+        }
+        return store.tabs.first(where: { $0.id != store.activeTabID }) ?? activeTab
+    }
+
     private var tabBar: some View {
         HStack(spacing: 0) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) {
-                    ForEach(store.tabs) { tab in
+                    ForEach(Array(store.tabs.enumerated()), id: \.element.id) { index, tab in
                         HStack(spacing: 6) {
                             Text(tab.isDirty ? "• \(tab.name)" : tab.name)
                                 .font(.compatMono(.caption))
                                 .lineLimit(1)
                             Button {
-                                store.closeTab(tab.id)
+                                onRequestCloseTab(tab)
                             } label: {
                                 Image(systemName: "xmark")
                                     .font(.system(size: 9, weight: .bold))
@@ -322,13 +469,54 @@ struct iPadWorkspaceView: View {
                         .onTapGesture {
                             store.activeTabID = tab.id
                         }
+                        .contextMenu {
+                            if index > 0 {
+                                Button {
+                                    store.moveTab(id: tab.id, offset: -1)
+                                } label: {
+                                    Label(settings.s(.moveLeft), systemImage: "arrow.left")
+                                }
+                            }
+                            if index < store.tabs.count - 1 {
+                                Button {
+                                    store.moveTab(id: tab.id, offset: 1)
+                                } label: {
+                                    Label(settings.s(.moveRight), systemImage: "arrow.right")
+                                }
+                            }
+                            Divider()
+                            Button {
+                                store.closeOtherTabs(keeping: tab.id)
+                            } label: {
+                                Label(settings.s(.closeOthers), systemImage: "xmark.square")
+                            }
+                            Button(role: .destructive) {
+                                store.closeAllTabs()
+                            } label: {
+                                Label(settings.s(.closeAll), systemImage: "trash")
+                            }
+                        }
                     }
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 5)
             }
 
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
+                Button {
+                    isSplitEnabled.toggle()
+                    if isSplitEnabled && secondaryTabID == nil {
+                        secondaryTabID = store.tabs.first(where: { $0.id != store.activeTabID })?.id ?? store.activeTabID
+                    }
+                } label: {
+                    Image(systemName: "square.split.2x1")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(isSplitEnabled ? Color.accentColor : Color.primary)
+                }
+                .buttonStyle(.plain)
+                .hoverEffect(.highlight)
+                .accessibilityLabel(settings.s(.splitEditor))
+
                 Button { showCommandPalette = true } label: {
                     Image(systemName: "command")
                         .font(.caption.weight(.semibold))
@@ -403,6 +591,10 @@ struct iPadWorkspaceView: View {
             Spacer()
 
             if let tab = activeTab {
+                if tab.isEditableText {
+                    Text("Ln \(editorController.cursorLine), Col \(editorController.cursorColumn)")
+                        .font(.compatMono(.caption2))
+                }
                 Text(tab.url.pathExtension.isEmpty ? "Plain Text" : tab.url.pathExtension.uppercased())
                     .font(.compatMono(.caption2))
             }
@@ -437,7 +629,7 @@ struct iPadWorkspaceView: View {
             Button("") { if activeTab != nil { showFindReplace.toggle() } }
                 .keyboardShortcut("f", modifiers: .command)
             Button("") {
-                if let id = store.activeTabID { store.closeTab(id) }
+                if let tab = activeTab { onRequestCloseTab(tab) }
             }
             .keyboardShortcut("w", modifiers: .command)
             Button("") {

@@ -14,6 +14,7 @@ enum EditorTabKind: Equatable {
     case text
     case image(Data)
     case binary(Int64)
+    case tooLarge(Int64)
 }
 
 struct EditorTab: Identifiable, Equatable {
@@ -59,6 +60,10 @@ final class WorkspaceStore: ObservableObject {
     @Published var tabs: [EditorTab] = []
     @Published var activeTabID: URL?
     @Published var lastError: WorkspaceError?
+    @Published var recentWorkspaces: [RecentWorkspace] = []
+    @Published var gitStatuses: [String: FileChangeKind] = [:]
+
+    static let largeFileThresholdBytes: Int64 = 2 * 1024 * 1024
 
     private var activeScopedURL: URL?
     private var activeScopedFiles: Set<URL> = []
@@ -71,10 +76,12 @@ final class WorkspaceStore: ObservableObject {
     ]
 
     init() {
+        recentWorkspaces = BookmarkManager.loadRecents()
         if let restored = BookmarkManager.restore() {
             activeScopedURL = restored
             rootURL = restored
             reloadTree()
+            refreshGitStatus()
         }
     }
 
@@ -86,9 +93,30 @@ final class WorkspaceStore: ObservableObject {
             activeScopedURL = url
         }
         BookmarkManager.save(url)
+        recentWorkspaces = BookmarkManager.loadRecents()
         rootURL = url
         lastError = nil
         reloadTree()
+        refreshGitStatus()
+    }
+
+    func openRecent(_ item: RecentWorkspace) {
+        guard let url = BookmarkManager.resolveRecent(item) else {
+            BookmarkManager.removeRecent(id: item.id)
+            recentWorkspaces = BookmarkManager.loadRecents()
+            return
+        }
+        openFolder(url)
+    }
+
+    func removeRecent(_ item: RecentWorkspace) {
+        BookmarkManager.removeRecent(id: item.id)
+        recentWorkspaces = BookmarkManager.loadRecents()
+    }
+
+    func clearRecents() {
+        BookmarkManager.clearRecents()
+        recentWorkspaces = []
     }
 
     func reloadTree() {
@@ -102,6 +130,29 @@ final class WorkspaceStore: ObservableObject {
         } catch {
             tree = []
             lastError = .readFolder(error.localizedDescription)
+        }
+    }
+
+    func refreshGitStatus() {
+        guard let rootURL else {
+            gitStatuses = [:]
+            return
+        }
+        Task {
+            let repo = GitRepository(localURL: rootURL)
+            let info = await repo.readRepoInfo()
+            guard info.isRepository else {
+                await MainActor.run { self.gitStatuses = [:] }
+                return
+            }
+            let list = (try? await repo.fetchStatus()) ?? []
+            var map: [String: FileChangeKind] = [:]
+            for item in list {
+                map[item.path] = item.kind
+            }
+            await MainActor.run {
+                self.gitStatuses = map
+            }
         }
     }
 
@@ -164,6 +215,7 @@ final class WorkspaceStore: ObservableObject {
             }
             reloadTree()
             openFile(target)
+            refreshGitStatus()
         } catch {
             lastError = .createFile(error.localizedDescription)
         }
@@ -196,6 +248,7 @@ final class WorkspaceStore: ObservableObject {
                 }
             }
             reloadTree()
+            refreshGitStatus()
         } catch {
             lastError = .rename(error.localizedDescription)
         }
@@ -206,6 +259,7 @@ final class WorkspaceStore: ObservableObject {
             try FileManager.default.removeItem(at: node.url)
             closeTab(node.url)
             reloadTree()
+            refreshGitStatus()
         } catch {
             lastError = .delete(error.localizedDescription)
         }
@@ -218,13 +272,27 @@ final class WorkspaceStore: ObservableObject {
         openFile(url)
     }
 
-    func openFile(_ url: URL) {
-        if let existing = tabs.first(where: { $0.id == url }) {
-            activeTabID = existing.id
-            return
+    func openFile(_ url: URL, forceLargeText: Bool = false) {
+        if let idx = tabs.firstIndex(where: { $0.id == url }) {
+            if forceLargeText, case .tooLarge = tabs[idx].kind {
+                tabs.remove(at: idx)
+            } else {
+                activeTabID = tabs[idx].id
+                return
+            }
         }
         let ext = url.pathExtension.lowercased()
         do {
+            let values = try url.resourceValues(forKeys: [.fileSizeKey])
+            let fileSize = Int64(values.fileSize ?? 0)
+            if !forceLargeText && fileSize > Self.largeFileThresholdBytes && Self.isLikelyTextFile(url) {
+                let tab = EditorTab(id: url, text: "", kind: .tooLarge(fileSize))
+                tabs.append(tab)
+                activeTabID = tab.id
+                lastError = nil
+                return
+            }
+
             let data = try Data(contentsOf: url)
             if Self.imageExtensions.contains(ext) {
                 let tab = EditorTab(id: url, text: "", kind: .image(data))
@@ -258,16 +326,28 @@ final class WorkspaceStore: ObservableObject {
         tabs[idx].isDirty = true
     }
 
-    func saveActiveTab() {
-        guard let id = activeTabID,
-              let idx = tabs.firstIndex(where: { $0.id == id }),
+    func saveTab(_ id: URL) {
+        guard let idx = tabs.firstIndex(where: { $0.id == id }),
               tabs[idx].isEditableText else { return }
         do {
             try tabs[idx].text.write(to: tabs[idx].url, atomically: true, encoding: .utf8)
             tabs[idx].isDirty = false
             lastError = nil
+            refreshGitStatus()
         } catch {
             lastError = .saveFailed(error.localizedDescription)
+        }
+    }
+
+    func saveActiveTab() {
+        guard let id = activeTabID else { return }
+        saveTab(id)
+    }
+
+    func saveAndCloseTab(_ id: URL) {
+        saveTab(id)
+        if let tab = tabs.first(where: { $0.id == id }), !tab.isDirty {
+            closeTab(id)
         }
     }
 
@@ -279,6 +359,28 @@ final class WorkspaceStore: ObservableObject {
         if activeTabID == id {
             activeTabID = tabs.last?.id
         }
+    }
+
+    func closeOtherTabs(keeping keepID: URL) {
+        let toRemove = tabs.map(\.id).filter { $0 != keepID }
+        for id in toRemove {
+            closeTab(id)
+        }
+        activeTabID = keepID
+    }
+
+    func closeAllTabs() {
+        let toRemove = tabs.map(\.id)
+        for id in toRemove {
+            closeTab(id)
+        }
+    }
+
+    func moveTab(id: URL, offset: Int) {
+        guard let idx = tabs.firstIndex(where: { $0.id == id }) else { return }
+        let dest = idx + offset
+        guard dest >= 0 && dest < tabs.count else { return }
+        tabs.swapAt(idx, dest)
     }
 
     static func isLikelyTextFile(_ url: URL) -> Bool {

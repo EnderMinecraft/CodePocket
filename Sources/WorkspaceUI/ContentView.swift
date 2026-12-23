@@ -22,6 +22,7 @@ struct ContentView: View {
     @State private var nodeToRename: FileNode?
     @State private var renameText = ""
     @State private var nodeToDelete: FileNode?
+    @State private var tabPendingClose: EditorTab?
 
     var body: some View {
         Group {
@@ -140,6 +141,31 @@ struct ContentView: View {
             Text(settings.f(.deleteConfirmMessage, nodeToDelete?.name ?? ""))
         }
         .alert(
+            settings.s(.unsavedTitle),
+            isPresented: Binding(
+                get: { tabPendingClose != nil },
+                set: { if !$0 { tabPendingClose = nil } }
+            )
+        ) {
+            Button(settings.s(.saveAndClose)) {
+                if let tab = tabPendingClose {
+                    store.saveAndCloseTab(tab.id)
+                }
+                tabPendingClose = nil
+            }
+            Button(settings.s(.discardChanges), role: .destructive) {
+                if let tab = tabPendingClose {
+                    store.closeTab(tab.id)
+                }
+                tabPendingClose = nil
+            }
+            Button(settings.s(.cancel), role: .cancel) {
+                tabPendingClose = nil
+            }
+        } message: {
+            Text(settings.f(.unsavedMessage, tabPendingClose?.name ?? ""))
+        }
+        .alert(
             settings.s(.notice),
             isPresented: Binding(
                 get: { store.lastError != nil },
@@ -149,6 +175,14 @@ struct ContentView: View {
             Button(settings.s(.ok)) { store.lastError = nil }
         } message: {
             Text(store.lastError?.localized(in: settings.language) ?? "")
+        }
+    }
+
+    private func requestCloseTab(_ tab: EditorTab) {
+        if tab.isDirty {
+            tabPendingClose = tab
+        } else {
+            store.closeTab(tab.id)
         }
     }
 
@@ -198,7 +232,8 @@ struct ContentView: View {
             },
             onDeleteNode: { node in
                 nodeToDelete = node
-            }
+            },
+            onRequestCloseTab: requestCloseTab
         )
     }
 
@@ -239,10 +274,35 @@ struct ContentView: View {
 
     private var explorerList: some View {
         List {
+            if store.rootURL == nil && !store.recentWorkspaces.isEmpty {
+                Section(settings.s(.recentWorkspaces)) {
+                    ForEach(store.recentWorkspaces) { item in
+                        Button {
+                            store.openRecent(item)
+                        } label: {
+                            Label(item.name, systemImage: "folder.badge.clock")
+                        }
+                        .swipeActions(edge: .trailing) {
+                            Button(role: .destructive) {
+                                store.removeRecent(item)
+                            } label: {
+                                Label(settings.s(.delete), systemImage: "trash")
+                            }
+                        }
+                    }
+                    Button(settings.s(.clearRecents), role: .destructive) {
+                        store.clearRecents()
+                    }
+                    .font(.caption)
+                }
+            }
+
             FileTreeView(
                 nodes: store.tree,
                 hasRootFolder: store.rootURL != nil,
                 errorMessage: store.lastError?.localized(in: settings.language),
+                gitStatuses: store.gitStatuses,
+                relativePathProvider: { store.relativePath(for: $0) },
                 onSelectFile: { url in
                     store.openFile(url)
                     if sizeClass == .compact && !settings.forcePadLayout {
@@ -260,6 +320,7 @@ struct ContentView: View {
         }
         .refreshable {
             store.reloadTree()
+            store.refreshGitStatus()
         }
         .navigationTitle(store.rootURL?.lastPathComponent ?? settings.s(.explorerTitle))
         .toolbar {
@@ -341,7 +402,9 @@ struct ContentView: View {
                         }
                     }
                 } else {
-                    NonTextTabView(tab: tab)
+                    NonTextTabView(tab: tab) {
+                        store.openFile(tab.url, forceLargeText: true)
+                    }
                 }
             } else {
                 emptyState
@@ -389,7 +452,7 @@ struct ContentView: View {
                             .font(.compatMono(.caption))
                             .lineLimit(1)
                         Button {
-                            store.closeTab(tab.id)
+                            requestCloseTab(tab)
                         } label: {
                             Image(systemName: "xmark")
                                 .font(.system(size: 9, weight: .bold))

@@ -31,11 +31,16 @@ enum L10nKey: CaseIterable {
     case openFile, openFolder, newFile, newFolder, newFilePlaceholder, newFolderPlaceholder
     case rename, renamePlaceholder, delete, deleteConfirmTitle, deleteConfirmMessage
     case create, cancel, save, done, ok, notice, emptyStateHint
+    case recentWorkspaces, clearRecents
+
+    // Unsaved changes & Tab/Split actions
+    case unsavedTitle, unsavedMessage, saveAndClose, discardChanges
+    case moveLeft, moveRight, closeOthers, closeAll, splitEditor, closeSplit
 
     // Find / Replace & Global Search
     case find, replace, replaceAll, findPlaceholder, replacePlaceholder, noMatches
     case globalSearchTitle, globalSearchPlaceholder, globalSearchEmpty, globalSearchNoResults
-    case binaryFileNotice, imagePreviewReadOnly
+    case binaryFileNotice, imagePreviewReadOnly, largeFileNotice, openAnyway
 
     // Command Palette
     case commandPaletteTitle, commandPalettePlaceholder, commandsSection, filesSection
@@ -49,7 +54,8 @@ enum L10nKey: CaseIterable {
     // Git / Source Control
     case sourceControlTitle, gitNotARepo, gitBranch, gitRemote, gitTokenSection, gitHostPlaceholder
     case gitTokenPlaceholder, gitSaveToken, gitTokenSaved, gitCommitSection, gitCommitMessagePlaceholder
-    case gitCommit, gitChangesSection, gitNoChanges, gitDiffTitle, gitNoDiff, gitLibgit2Note
+    case gitCommit, gitChangesSection, gitNoChanges, gitDiffTitle, gitNoDiff
+    case gitRefresh, gitStage, gitStageAll, gitHistorySection, gitNoCommits, gitBranchesSection
 
     // Errors
     case errReadFolder, errCreateFile, errCreateFolder, errRename, errDelete, errOpenFile, errSaveFailed
@@ -92,6 +98,19 @@ enum L10n {
         case .ok: return "OK"
         case .notice: return "Thông báo"
         case .emptyStateHint: return "Chọn file ở Trình duyệt hoặc nhấn + để mở file/thư mục."
+        case .recentWorkspaces: return "Gần đây"
+        case .clearRecents: return "Xoá lịch sử"
+
+        case .unsavedTitle: return "Chưa lưu thay đổi"
+        case .unsavedMessage: return "File \"%@\" có thay đổi chưa lưu. Bạn muốn làm gì?"
+        case .saveAndClose: return "Lưu & Đóng"
+        case .discardChanges: return "Bỏ thay đổi"
+        case .moveLeft: return "Dịch trái"
+        case .moveRight: return "Dịch phải"
+        case .closeOthers: return "Đóng tab khác"
+        case .closeAll: return "Đóng tất cả"
+        case .splitEditor: return "Chia đôi editor"
+        case .closeSplit: return "Đóng khung chia đôi"
 
         case .find: return "Tìm kiếm"
         case .replace: return "Thay thế"
@@ -105,6 +124,8 @@ enum L10n {
         case .globalSearchNoResults: return "Không tìm thấy kết quả nào."
         case .binaryFileNotice: return "File nhị phân (%@) — mở ở chế độ chỉ đọc để tránh hỏng file."
         case .imagePreviewReadOnly: return "Xem trước ảnh (chỉ đọc)"
+        case .largeFileNotice: return "File văn bản lớn (%@) — tạm mở chỉ đọc để tránh giật lag hoặc thoát app."
+        case .openAnyway: return "Vẫn mở để sửa"
 
         case .commandPaletteTitle: return "Command Palette"
         case .commandPalettePlaceholder: return "Gõ lệnh hoặc tên file..."
@@ -146,7 +167,12 @@ enum L10n {
         case .gitNoChanges: return "Working tree sạch hoặc chưa có thay đổi."
         case .gitDiffTitle: return "Diff"
         case .gitNoDiff: return "Chưa có dữ liệu diff."
-        case .gitLibgit2Note: return "Đã liên kết SwiftGitX (libgit2) và đọc nhánh/remote từ .git/."
+        case .gitRefresh: return "Làm mới"
+        case .gitStage: return "Stage"
+        case .gitStageAll: return "Stage tất cả"
+        case .gitHistorySection: return "Lịch sử commit"
+        case .gitNoCommits: return "Chưa có commit nào."
+        case .gitBranchesSection: return "Chuyển nhánh"
 
         case .errReadFolder: return "Không đọc được thư mục: %@"
         case .errCreateFile: return "Không tạo được file: %@"
@@ -183,6 +209,19 @@ enum L10n {
         case .ok: return "OK"
         case .notice: return "Notice"
         case .emptyStateHint: return "Pick a file in Explorer or tap + to open a file or folder."
+        case .recentWorkspaces: return "Recent Workspaces"
+        case .clearRecents: return "Clear Recents"
+
+        case .unsavedTitle: return "Unsaved Changes"
+        case .unsavedMessage: return "\"%@\" has unsaved changes. What would you like to do?"
+        case .saveAndClose: return "Save & Close"
+        case .discardChanges: return "Discard"
+        case .moveLeft: return "Move Left"
+        case .moveRight: return "Move Right"
+        case .closeOthers: return "Close Others"
+        case .closeAll: return "Close All"
+        case .splitEditor: return "Split Editor"
+        case .closeSplit: return "Close Split"
 
         case .find: return "Find"
         case .replace: return "Replace"
@@ -196,6 +235,8 @@ enum L10n {
         case .globalSearchNoResults: return "No matches found."
         case .binaryFileNotice: return "Binary file (%@) — opened read-only to avoid corruption."
         case .imagePreviewReadOnly: return "Image preview (read-only)"
+        case .largeFileNotice: return "Large text file (%@) — paused to avoid UI lag or memory pressure."
+        case .openAnyway: return "Open Anyway"
 
         case .commandPaletteTitle: return "Command Palette"
         case .commandPalettePlaceholder: return "Type a command or file name..."
@@ -237,7 +278,12 @@ enum L10n {
         case .gitNoChanges: return "Working tree is clean or no changes detected."
         case .gitDiffTitle: return "Diff"
         case .gitNoDiff: return "No diff data."
-        case .gitLibgit2Note: return "SwiftGitX (libgit2) is linked and reading branch/remote from .git/."
+        case .gitRefresh: return "Refresh"
+        case .gitStage: return "Stage"
+        case .gitStageAll: return "Stage All"
+        case .gitHistorySection: return "Recent Commits"
+        case .gitNoCommits: return "No commits yet."
+        case .gitBranchesSection: return "Switch Branch"
 
         case .errReadFolder: return "Failed to read folder: %@"
         case .errCreateFile: return "Failed to create file: %@"

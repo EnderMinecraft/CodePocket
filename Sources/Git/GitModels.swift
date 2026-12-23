@@ -5,6 +5,15 @@ enum FileChangeKind: String, Codable {
     case added
     case deleted
     case untracked
+
+    var badge: String {
+        switch self {
+        case .modified: return "M"
+        case .added: return "A"
+        case .deleted: return "D"
+        case .untracked: return "U"
+        }
+    }
 }
 
 struct FileStatus: Identifiable, Hashable {
@@ -26,4 +35,5 @@ struct GitRepoInfo: Equatable {
     let isRepository: Bool
     let branch: String
     let remoteURL: String?
+    var branches: [String] = []
 }

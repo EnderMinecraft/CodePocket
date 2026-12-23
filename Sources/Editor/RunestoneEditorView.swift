@@ -7,10 +7,37 @@ final class EditorController: ObservableObject {
 
     @Published var matchCount: Int = 0
     @Published var currentMatchIndex: Int = 0
+    @Published var cursorLine: Int = 1
+    @Published var cursorColumn: Int = 1
     private var matches: [NSRange] = []
 
     func insert(_ text: String) {
         textView?.insertText(text)
+    }
+
+    func moveCursor(by offset: Int) {
+        guard let textView else { return }
+        let length = (textView.text as NSString).length
+        let current = textView.selectedRange
+        let base = offset < 0 ? current.location : NSMaxRange(current)
+        let target = min(max(base + offset, 0), length)
+        let newRange = NSRange(location: target, length: 0)
+        textView.selectedRange = newRange
+        textView.scrollRangeToVisible(newRange)
+        updateCursorPosition(from: textView)
+    }
+
+    func updateCursorPosition(from textView: TextView) {
+        let source = textView.text as NSString
+        let loc = min(max(textView.selectedRange.location, 0), source.length)
+        let prefix = source.substring(to: loc)
+        let lines = prefix.components(separatedBy: "\n")
+        let line = max(lines.count, 1)
+        let col = (lines.last?.count ?? 0) + 1
+        if cursorLine != line || cursorColumn != col {
+            cursorLine = line
+            cursorColumn = col
+        }
     }
 
     func undo() {
@@ -108,6 +135,7 @@ final class EditorController: ObservableObject {
         guard let textView else { return }
         textView.selectedRange = range
         textView.scrollRangeToVisible(range)
+        updateCursorPosition(from: textView)
     }
 }
 
@@ -135,6 +163,7 @@ struct RunestoneEditorView: UIViewRepresentable {
         applySettings(to: textView)
         textView.setState(makeState(text: text))
         controller.textView = textView
+        controller.updateCursorPosition(from: textView)
         return textView
     }
 
@@ -175,6 +204,11 @@ struct RunestoneEditorView: UIViewRepresentable {
 
         func textViewDidChange(_ textView: TextView) {
             parent.text = textView.text
+            parent.controller.updateCursorPosition(from: textView)
+        }
+
+        func textViewDidChangeSelection(_ textView: TextView) {
+            parent.controller.updateCursorPosition(from: textView)
         }
     }
 }
@@ -193,6 +227,8 @@ struct QuickActionBar: View {
         HStack(spacing: 4) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
+                    iconButton("arrow.left") { controller.moveCursor(by: -1) }
+                    iconButton("arrow.right") { controller.moveCursor(by: 1) }
                     keyButton(label: "⇥") {
                         controller.insert(indentString)
                     }

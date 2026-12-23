@@ -6,8 +6,9 @@ struct SourceControlView: View {
     @Environment(\.dismiss) private var dismiss
     var isEmbedded: Bool = false
 
-    @State private var info = GitRepoInfo(isRepository: false, branch: "-", remoteURL: nil)
+    @State private var info = GitRepoInfo(isRepository: false, branch: "-", remoteURL: nil, branches: [])
     @State private var statuses: [FileStatus] = []
+    @State private var commits: [CommitNode] = []
     @State private var commitMessage = ""
     @State private var host = "github.com"
     @State private var token = ""
@@ -41,6 +42,7 @@ struct SourceControlView: View {
                     if info.isRepository {
                         CompatLabeledRow(settings.s(.gitBranch)) {
                             Text(info.branch)
+                                .font(.compatMono(.caption))
                         }
                         if let remote = info.remoteURL {
                             CompatLabeledRow(settings.s(.gitRemote)) {
@@ -48,6 +50,35 @@ struct SourceControlView: View {
                                     .font(.compatMono(.caption))
                                     .lineLimit(1)
                             }
+                        }
+                        if info.branches.count > 1 {
+                            Menu {
+                                ForEach(info.branches, id: \.self) { branch in
+                                    Button {
+                                        Task {
+                                            do {
+                                                try await GitRepository(localURL: rootURL).switchBranch(to: branch)
+                                                await reloadGit(rootURL: rootURL)
+                                            } catch {
+                                                errorMessage = error.localizedDescription
+                                            }
+                                        }
+                                    } label: {
+                                        if branch == info.branch {
+                                            Label(branch, systemImage: "checkmark")
+                                        } else {
+                                            Text(branch)
+                                        }
+                                    }
+                                }
+                            } label: {
+                                Label(settings.s(.gitBranchesSection), systemImage: "arrow.triangle.branch")
+                            }
+                        }
+                        Button {
+                            Task { await reloadGit(rootURL: rootURL) }
+                        } label: {
+                            Label(settings.s(.gitRefresh), systemImage: "arrow.clockwise")
                         }
                     } else {
                         Text(settings.s(.gitNotARepo))
@@ -58,22 +89,40 @@ struct SourceControlView: View {
                 if info.isRepository {
                     Section(settings.s(.gitCommitSection)) {
                         TextField(settings.s(.gitCommitMessagePlaceholder), text: $commitMessage)
-                        Button(settings.s(.gitCommit)) {
-                            Task {
-                                let git = GitRepository(localURL: rootURL)
-                                do {
-                                    try await git.commit(
-                                        message: commitMessage,
-                                        authorName: "Developer",
-                                        authorEmail: "dev@example.com"
-                                    )
-                                    commitMessage = ""
-                                } catch {
-                                    errorMessage = error.localizedDescription
+                        HStack {
+                            Button(settings.s(.gitStageAll)) {
+                                Task {
+                                    do {
+                                        try await GitRepository(localURL: rootURL).stageAll()
+                                        await reloadGit(rootURL: rootURL)
+                                    } catch {
+                                        errorMessage = error.localizedDescription
+                                    }
                                 }
                             }
+                            .buttonStyle(.bordered)
+
+                            Spacer()
+
+                            Button(settings.s(.gitCommit)) {
+                                Task {
+                                    let git = GitRepository(localURL: rootURL)
+                                    do {
+                                        try await git.commit(
+                                            message: commitMessage,
+                                            authorName: "Developer",
+                                            authorEmail: "dev@example.com"
+                                        )
+                                        commitMessage = ""
+                                        await reloadGit(rootURL: rootURL)
+                                    } catch {
+                                        errorMessage = error.localizedDescription
+                                    }
+                                }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(commitMessage.trimmingCharacters(in: .whitespaces).isEmpty)
                         }
-                        .disabled(commitMessage.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
 
                     Section(settings.s(.gitChangesSection)) {
@@ -83,18 +132,70 @@ struct SourceControlView: View {
                                 .foregroundStyle(.secondary)
                         } else {
                             ForEach(statuses) { item in
-                                NavigationLink {
-                                    DiffView(repoURL: rootURL, filePath: item.path)
-                                } label: {
-                                    HStack {
-                                        Text(item.path)
-                                            .font(.compatMono(.footnote))
-                                        Spacer()
-                                        Text(item.kind.rawValue)
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
+                                HStack(spacing: 8) {
+                                    NavigationLink {
+                                        DiffView(repoURL: rootURL, filePath: item.path)
+                                    } label: {
+                                        HStack(spacing: 6) {
+                                            Text(item.kind.badge)
+                                                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                                .foregroundStyle(badgeColor(for: item.kind))
+                                                .padding(.horizontal, 4)
+                                                .padding(.vertical, 1)
+                                                .background(badgeColor(for: item.kind).opacity(0.16))
+                                                .clipShape(RoundedRectangle(cornerRadius: 3))
+                                            Text(item.path)
+                                                .font(.compatMono(.footnote))
+                                                .lineLimit(1)
+                                        }
+                                    }
+                                    if !item.isStaged {
+                                        Button {
+                                            Task {
+                                                do {
+                                                    try await GitRepository(localURL: rootURL).stage(path: item.path)
+                                                    await reloadGit(rootURL: rootURL)
+                                                } catch {
+                                                    errorMessage = error.localizedDescription
+                                                }
+                                            }
+                                        } label: {
+                                            Image(systemName: "plus.circle")
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityLabel(settings.s(.gitStage))
                                     }
                                 }
+                            }
+                        }
+                    }
+
+                    Section(settings.s(.gitHistorySection)) {
+                        if commits.isEmpty {
+                            Text(settings.s(.gitNoCommits))
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            ForEach(commits) { node in
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(node.message)
+                                        .font(.footnote.weight(.medium))
+                                        .lineLimit(2)
+                                    HStack(spacing: 6) {
+                                        Text(node.shortHash)
+                                            .font(.compatMono(.caption2))
+                                            .foregroundStyle(.secondary)
+                                        Text(node.author)
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                        Spacer()
+                                        Text(node.date, style: .relative)
+                                            .font(.caption2)
+                                            .foregroundStyle(.tertiary)
+                                    }
+                                }
+                                .padding(.vertical, 2)
                             }
                         }
                     }
@@ -126,23 +227,16 @@ struct SourceControlView: View {
                         .foregroundStyle(.green)
                 }
             }
-
-            Section {
-                Text(settings.s(.gitLibgit2Note))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
         }
         .task(id: store.rootURL) {
             token = auth.token(for: host) ?? ""
             guard let rootURL = store.rootURL else {
-                info = GitRepoInfo(isRepository: false, branch: "-", remoteURL: nil)
+                info = GitRepoInfo(isRepository: false, branch: "-", remoteURL: nil, branches: [])
                 statuses = []
+                commits = []
                 return
             }
-            let git = GitRepository(localURL: rootURL)
-            info = await git.readRepoInfo()
-            statuses = (try? await git.fetchStatus()) ?? []
+            await reloadGit(rootURL: rootURL)
         }
         .alert(
             settings.s(.notice),
@@ -154,6 +248,29 @@ struct SourceControlView: View {
             Button(settings.s(.ok)) { errorMessage = nil }
         } message: {
             Text(errorMessage ?? "")
+        }
+    }
+
+    @MainActor
+    private func reloadGit(rootURL: URL) async {
+        let git = GitRepository(localURL: rootURL)
+        info = await git.readRepoInfo()
+        if info.isRepository {
+            statuses = (try? await git.fetchStatus()) ?? []
+            commits = await git.readRecentCommits()
+        } else {
+            statuses = []
+            commits = []
+        }
+        store.refreshGitStatus()
+    }
+
+    private func badgeColor(for kind: FileChangeKind) -> Color {
+        switch kind {
+        case .modified: return .orange
+        case .added: return .green
+        case .deleted: return .red
+        case .untracked: return .mint
         }
     }
 }
