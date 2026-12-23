@@ -24,23 +24,23 @@ struct RunestoneEditorView: UIViewRepresentable {
         textView.smartDashesType = .no
         textView.editorDelegate = context.coordinator
 
-        let state = TextViewState(
-            text: text,
-            language: LanguageMapper.language(for: fileExtension)
-        )
-        textView.setState(state)
+        textView.setState(makeState(text: text))
         textView.inputAccessoryView = makeAccessoryBar(for: textView, coordinator: context.coordinator)
         return textView
     }
 
     func updateUIView(_ uiView: TextView, context: Context) {
         if uiView.text != text {
-            let state = TextViewState(
-                text: text,
-                language: LanguageMapper.language(for: fileExtension)
-            )
-            uiView.setState(state)
+            uiView.setState(makeState(text: text))
         }
+    }
+
+
+    private func makeState(text: String) -> TextViewState {
+        if let lang = LanguageMapper.language(for: fileExtension) {
+            return TextViewState(text: text, language: lang)
+        }
+        return TextViewState(text: text)
     }
 
     private func makeAccessoryBar(for textView: TextView, coordinator: Coordinator) -> UIToolbar {
