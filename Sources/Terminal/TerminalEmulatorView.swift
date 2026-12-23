@@ -22,7 +22,7 @@ final class TerminalSessionController: ObservableObject {
         self.workspaceStore = workspaceStore
         if !didPrintWelcome {
             didPrintWelcome = true
-            writeLocal("CodePocket Terminal (local shell)\r\n")
+            writeLocal("NotVSCode Terminal (local shell)\r\n")
             writeLocal("Type 'help' for commands or connect to an SSH host.\r\n\r\n")
             printPrompt()
         }
@@ -128,7 +128,7 @@ final class TerminalSessionController: ObservableObject {
 
     private func printPrompt() {
         let folder = workspaceStore?.rootURL?.lastPathComponent ?? "~"
-        writeLocal("\u{1B}[32mcodepocket\u{1B}[0m:\u{1B}[34m\(folder)\u{1B}[0m$ ")
+        writeLocal("\u{1B}[32mnotvscode\u{1B}[0m:\u{1B}[34m\(folder)\u{1B}[0m$ ")
     }
 
     private func writeLocal(_ text: String) {

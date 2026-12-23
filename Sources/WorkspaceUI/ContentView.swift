@@ -446,7 +446,7 @@ struct ContentView: View {
             Image(systemName: "chevron.left.forwardslash.chevron.right")
                 .font(.system(size: 40))
                 .foregroundStyle(.secondary)
-            Text("CodePocket")
+            Text("NotVSCode")
                 .font(.title3.weight(.semibold))
             Text(settings.s(.emptyStateHint))
                 .font(.subheadline)

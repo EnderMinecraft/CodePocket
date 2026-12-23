@@ -617,7 +617,7 @@ struct iPadWorkspaceView: View {
             Image(systemName: "chevron.left.forwardslash.chevron.right")
                 .font(.system(size: 46))
                 .foregroundStyle(.secondary)
-            Text("CodePocket")
+            Text("NotVSCode")
                 .font(.title2.weight(.semibold))
             Text("⌘P Command Palette  •  ⌘B Sidebar  •  ⌘S \(settings.s(.save))")
                 .font(.compatMono(.caption))

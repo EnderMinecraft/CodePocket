@@ -70,7 +70,7 @@ struct SettingsView: View {
 
             Section(settings.s(.sectionAbout)) {
                 HStack {
-                    Text("CodePocket")
+                    Text("NotVSCode")
                     Spacer()
                     Text("0.2.0")
                         .foregroundStyle(.secondary)

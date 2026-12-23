@@ -74,8 +74,6 @@ jobs:
             -destination "generic/platform=iOS" \
             -derivedDataPath build/DerivedData \
             -clonedSourcePackagesDirPath build/SourcePackages \
-            -skipPackagePluginValidation \
-            -skipMacroValidation \
             -jobs "$(sysctl -n hw.ncpu)" \
             COMPILER_INDEX_STORE_ENABLE=NO \
             CODE_SIGNING_ALLOWED=NO \
