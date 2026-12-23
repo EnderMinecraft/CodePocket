@@ -3,18 +3,20 @@ import UniformTypeIdentifiers
 
 struct ContentView: View {
     @EnvironmentObject private var store: WorkspaceStore
+    @EnvironmentObject private var settings: AppSettings
     @Environment(\.horizontalSizeClass) private var sizeClass
 
+    @StateObject private var editorController = EditorController()
     @State private var showFolderPicker = false
     @State private var showFilePicker = false
     @State private var showNewFileAlert = false
+    @State private var showSettings = false
     @State private var newFileName = ""
     @State private var pushEditorOnCompact = false
 
     var body: some View {
         Group {
             if sizeClass == .compact {
-                // iPhone: dùng NavigationStack để chạm file là chuyển thẳng vào Editor
                 NavigationStack {
                     explorerList
                         .navigationDestination(isPresented: $pushEditorOnCompact) {
@@ -24,13 +26,16 @@ struct ContentView: View {
                         }
                 }
             } else {
-                // iPad / màn rộng: Split View 2 cột giống VS Code
                 NavigationSplitView {
                     explorerList
                 } detail: {
                     editorPane
                 }
             }
+        }
+        .sheet(isPresented: $showSettings) {
+            SettingsView()
+                .environmentObject(settings)
         }
         .fileImporter(
             isPresented: $showFolderPicker,
@@ -53,23 +58,23 @@ struct ContentView: View {
                 }
             }
         }
-        .alert("Tạo file mới", isPresented: $showNewFileAlert) {
-            TextField("ví dụ: main.swift", text: $newFileName)
+        .alert(settings.t("Tạo file mới", "New File"), isPresented: $showNewFileAlert) {
+            TextField(settings.t("ví dụ: main.swift", "e.g. main.swift"), text: $newFileName)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-            Button("Tạo") {
+            Button(settings.t("Tạo", "Create")) {
                 store.createNewFile(named: newFileName)
                 newFileName = ""
                 if sizeClass == .compact, store.activeTabID != nil {
                     pushEditorOnCompact = true
                 }
             }
-            Button("Huỷ", role: .cancel) {
+            Button(settings.t("Huỷ", "Cancel"), role: .cancel) {
                 newFileName = ""
             }
         }
         .alert(
-            "Thông báo",
+            settings.t("Thông báo", "Notice"),
             isPresented: Binding(
                 get: { store.lastError != nil },
                 set: { if !$0 { store.lastError = nil } }
@@ -107,23 +112,30 @@ struct ContentView: View {
         }
         .navigationTitle(store.rootURL?.lastPathComponent ?? "Explorer")
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    showSettings = true
+                } label: {
+                    Image(systemName: "gearshape")
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button {
                         showFilePicker = true
                     } label: {
-                        Label("Mở file", systemImage: "doc")
+                        Label(settings.t("Mở file", "Open File"), systemImage: "doc")
                     }
                     Button {
                         showFolderPicker = true
                     } label: {
-                        Label("Mở thư mục", systemImage: "folder")
+                        Label(settings.t("Mở thư mục", "Open Folder"), systemImage: "folder")
                     }
                     if store.rootURL != nil {
                         Button {
                             showNewFileAlert = true
                         } label: {
-                            Label("Tạo file mới", systemImage: "doc.badge.plus")
+                            Label(settings.t("Tạo file mới", "New File"), systemImage: "doc.badge.plus")
                         }
                     }
                 } label: {
@@ -146,19 +158,36 @@ struct ContentView: View {
                         set: { store.updateText($0, for: tab.id) }
                     ),
                     fileExtension: tab.url.pathExtension,
+                    settings: settings,
+                    controller: editorController,
                     onSave: { store.saveActiveTab() }
                 )
                 .id(tab.id)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .ignoresSafeArea(.container, edges: .bottom)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if settings.showQuickActionBar {
+                        QuickActionBar(
+                            controller: editorController,
+                            indentString: settings.indentString,
+                            onSave: { store.saveActiveTab() }
+                        )
+                    }
+                }
             } else {
                 emptyState
             }
         }
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Lưu") { store.saveActiveTab() }
-                    .disabled(store.activeTabID == nil)
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button {
+                    showSettings = true
+                } label: {
+                    Image(systemName: "gearshape")
+                }
+                Button(settings.t("Lưu", "Save")) {
+                    store.saveActiveTab()
+                }
+                .disabled(store.activeTabID == nil)
             }
         }
     }
@@ -170,9 +199,11 @@ struct ContentView: View {
                 .foregroundStyle(.secondary)
             Text("CodePocket")
                 .font(.title3.weight(.semibold))
-            Text("Chọn file ở Explorer hoặc nhấn + để mở file/thư mục.")
+            Text(settings.t("Chọn file ở Explorer hoặc nhấn + để mở file/thư mục.", "Pick a file in Explorer or tap + to open a file/folder."))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

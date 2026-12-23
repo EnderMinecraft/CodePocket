@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct FileTreeView: View {
+    @EnvironmentObject private var settings: AppSettings
     let nodes: [FileNode]
     let hasRootFolder: Bool
     let errorMessage: String?
@@ -9,7 +10,7 @@ struct FileTreeView: View {
     var body: some View {
         if let errorMessage {
             VStack(alignment: .leading, spacing: 6) {
-                Label("Lỗi đọc thư mục", systemImage: "exclamationmark.triangle.fill")
+                Label(settings.t("Lỗi đọc thư mục", "Folder Read Error"), systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
                 Text(errorMessage)
                     .font(.caption)
@@ -17,10 +18,10 @@ struct FileTreeView: View {
             }
             .padding(.vertical, 4)
         } else if !hasRootFolder {
-            Text("Chưa mở thư mục nào. Nhấn biểu tượng thư mục góc trên để chọn.")
+            Text(settings.t("Chưa mở thư mục nào. Nhấn + góc trên để mở file hoặc thư mục.", "No folder open. Tap + to open a file or folder."))
                 .foregroundStyle(.secondary)
         } else if nodes.isEmpty {
-            Text("Thư mục này đang trống. Nhấn + để tạo file mới.")
+            Text(settings.t("Thư mục này đang trống. Nhấn + để tạo file mới.", "This folder is empty. Tap + to create a new file."))
                 .foregroundStyle(.secondary)
         } else {
             OutlineGroup(nodes, children: \.children) { node in
