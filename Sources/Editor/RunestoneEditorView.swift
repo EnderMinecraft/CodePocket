@@ -23,7 +23,6 @@ struct RunestoneEditorView: UIViewRepresentable {
         textView.smartQuotesType = .no
         textView.smartDashesType = .no
         textView.editorDelegate = context.coordinator
-
         textView.setState(makeState(text: text))
         textView.inputAccessoryView = makeAccessoryBar(for: textView, coordinator: context.coordinator)
         return textView
@@ -34,7 +33,6 @@ struct RunestoneEditorView: UIViewRepresentable {
             uiView.setState(makeState(text: text))
         }
     }
-
 
     private func makeState(text: String) -> TextViewState {
         if let lang = LanguageMapper.language(for: fileExtension) {

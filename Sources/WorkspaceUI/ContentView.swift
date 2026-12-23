@@ -3,49 +3,32 @@ import UniformTypeIdentifiers
 
 struct ContentView: View {
     @EnvironmentObject private var store: WorkspaceStore
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
     @State private var showFolderPicker = false
+    @State private var showFilePicker = false
+    @State private var showNewFileAlert = false
+    @State private var newFileName = ""
+    @State private var pushEditorOnCompact = false
 
     var body: some View {
-        NavigationSplitView {
-            List {
-                FileTreeView(nodes: store.tree) { url in
-                    store.openFile(url)
+        Group {
+            if sizeClass == .compact {
+                // iPhone: dùng NavigationStack để chạm file là chuyển thẳng vào Editor
+                NavigationStack {
+                    explorerList
+                        .navigationDestination(isPresented: $pushEditorOnCompact) {
+                            editorPane
+                                .navigationTitle(activeTabName)
+                                .navigationBarTitleDisplayMode(.inline)
+                        }
                 }
-            }
-            .navigationTitle(store.rootURL?.lastPathComponent ?? "Explorer")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showFolderPicker = true
-                    } label: {
-                        Image(systemName: "folder.badge.plus")
-                    }
-                }
-            }
-        } detail: {
-            VStack(spacing: 0) {
-                if !store.tabs.isEmpty {
-                    tabBar
-                }
-                if let activeID = store.activeTabID,
-                   let tab = store.tabs.first(where: { $0.id == activeID }) {
-                    RunestoneEditorView(
-                        text: Binding(
-                            get: { tab.text },
-                            set: { store.updateText($0, for: tab.id) }
-                        ),
-                        fileExtension: tab.url.pathExtension,
-                        onSave: { store.saveActiveTab() }
-                    )
-                    .ignoresSafeArea(.container, edges: .bottom)
-                } else {
-                    emptyState
-                }
-            }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Lưu") { store.saveActiveTab() }
-                        .disabled(store.activeTabID == nil)
+            } else {
+                // iPad / màn rộng: Split View 2 cột giống VS Code
+                NavigationSplitView {
+                    explorerList
+                } detail: {
+                    editorPane
                 }
             }
         }
@@ -58,6 +41,126 @@ struct ContentView: View {
                 store.openFolder(url)
             }
         }
+        .fileImporter(
+            isPresented: $showFilePicker,
+            allowedContentTypes: [.item],
+            allowsMultipleSelection: false
+        ) { result in
+            if case .success(let urls) = result, let url = urls.first {
+                store.openSingleFile(url)
+                if sizeClass == .compact, store.activeTabID != nil {
+                    pushEditorOnCompact = true
+                }
+            }
+        }
+        .alert("Tạo file mới", isPresented: $showNewFileAlert) {
+            TextField("ví dụ: main.swift", text: $newFileName)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Button("Tạo") {
+                store.createNewFile(named: newFileName)
+                newFileName = ""
+                if sizeClass == .compact, store.activeTabID != nil {
+                    pushEditorOnCompact = true
+                }
+            }
+            Button("Huỷ", role: .cancel) {
+                newFileName = ""
+            }
+        }
+        .alert(
+            "Thông báo",
+            isPresented: Binding(
+                get: { store.lastError != nil },
+                set: { if !$0 { store.lastError = nil } }
+            )
+        ) {
+            Button("OK") { store.lastError = nil }
+        } message: {
+            Text(store.lastError ?? "")
+        }
+    }
+
+    private var activeTabName: String {
+        guard let id = store.activeTabID,
+              let tab = store.tabs.first(where: { $0.id == id }) else {
+            return "Editor"
+        }
+        return tab.isDirty ? "• \(tab.name)" : tab.name
+    }
+
+    private var explorerList: some View {
+        List {
+            FileTreeView(
+                nodes: store.tree,
+                hasRootFolder: store.rootURL != nil,
+                errorMessage: store.lastError
+            ) { url in
+                store.openFile(url)
+                if sizeClass == .compact {
+                    pushEditorOnCompact = true
+                }
+            }
+        }
+        .refreshable {
+            store.reloadTree()
+        }
+        .navigationTitle(store.rootURL?.lastPathComponent ?? "Explorer")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button {
+                        showFilePicker = true
+                    } label: {
+                        Label("Mở file", systemImage: "doc")
+                    }
+                    Button {
+                        showFolderPicker = true
+                    } label: {
+                        Label("Mở thư mục", systemImage: "folder")
+                    }
+                    if store.rootURL != nil {
+                        Button {
+                            showNewFileAlert = true
+                        } label: {
+                            Label("Tạo file mới", systemImage: "doc.badge.plus")
+                        }
+                    }
+                } label: {
+                    Image(systemName: "plus.circle")
+                }
+            }
+        }
+    }
+
+    private var editorPane: some View {
+        VStack(spacing: 0) {
+            if !store.tabs.isEmpty {
+                tabBar
+            }
+            if let activeID = store.activeTabID,
+               let tab = store.tabs.first(where: { $0.id == activeID }) {
+                RunestoneEditorView(
+                    text: Binding(
+                        get: { tab.text },
+                        set: { store.updateText($0, for: tab.id) }
+                    ),
+                    fileExtension: tab.url.pathExtension,
+                    onSave: { store.saveActiveTab() }
+                )
+                .id(tab.id)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .ignoresSafeArea(.container, edges: .bottom)
+            } else {
+                emptyState
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Lưu") { store.saveActiveTab() }
+                    .disabled(store.activeTabID == nil)
+            }
+        }
     }
 
     private var emptyState: some View {
@@ -67,7 +170,7 @@ struct ContentView: View {
                 .foregroundStyle(.secondary)
             Text("CodePocket")
                 .font(.title3.weight(.semibold))
-            Text("Chọn file ở Explorer hoặc mở thư mục mới.")
+            Text("Chọn file ở Explorer hoặc nhấn + để mở file/thư mục.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }
