@@ -7,6 +7,7 @@ struct ContentView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     @StateObject private var editorController = EditorController()
+    @StateObject private var terminalController = TerminalSessionController()
     @State private var showFolderPicker = false
     @State private var showFilePicker = false
     @State private var showNewFileAlert = false
@@ -14,6 +15,7 @@ struct ContentView: View {
     @State private var showSettings = false
     @State private var showCommandPalette = false
     @State private var showSourceControl = false
+    @State private var showTerminalSheet = false
     @State private var showFindReplace = false
     @State private var showGlobalSearch = false
     @State private var pushEditorOnCompact = false
@@ -50,6 +52,13 @@ struct ContentView: View {
             SourceControlView()
                 .environmentObject(store)
                 .environmentObject(settings)
+        }
+        .sheet(isPresented: $showTerminalSheet) {
+            TerminalPanelView(controller: terminalController) {
+                showTerminalSheet = false
+            }
+            .environmentObject(store)
+            .environmentObject(settings)
         }
         .sheet(isPresented: $showCommandPalette) {
             CommandPaletteView(commands: paletteCommands) { url in
@@ -220,6 +229,7 @@ struct ContentView: View {
     private var regularRoot: some View {
         iPadWorkspaceView(
             editorController: editorController,
+            terminalController: terminalController,
             showFindReplace: $showFindReplace,
             showCommandPalette: $showCommandPalette,
             onOpenFilePicker: { showFilePicker = true },
@@ -241,6 +251,7 @@ struct ContentView: View {
         var list: [PaletteCommand] = [
             PaletteCommand(title: settings.s(.openFile), icon: "doc") { showFilePicker = true },
             PaletteCommand(title: settings.s(.openFolder), icon: "folder") { showFolderPicker = true },
+            PaletteCommand(title: settings.s(.terminalTitle), icon: "terminal") { showTerminalSheet = true },
             PaletteCommand(title: settings.s(.globalSearchTitle), icon: "text.magnifyingglass") { showGlobalSearch = true },
             PaletteCommand(title: settings.s(.sourceControlTitle), icon: "arrow.triangle.branch") { showSourceControl = true },
             PaletteCommand(title: settings.s(.settingsTitle), icon: "gearshape") { showSettings = true }
@@ -330,6 +341,9 @@ struct ContentView: View {
                 }
                 Button { showSourceControl = true } label: {
                     Image(systemName: "arrow.triangle.branch")
+                }
+                Button { showTerminalSheet = true } label: {
+                    Image(systemName: "terminal")
                 }
             }
             ToolbarItemGroup(placement: .compatTrailing) {

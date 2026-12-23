@@ -57,6 +57,12 @@ enum L10nKey: CaseIterable {
     case gitCommit, gitChangesSection, gitNoChanges, gitDiffTitle, gitNoDiff
     case gitRefresh, gitStage, gitStageAll, gitHistorySection, gitNoCommits, gitBranchesSection
 
+    // Terminal & SSH (Stage 3)
+    case terminalTitle, terminalLocal, terminalClear
+    case sshTitle, sshSavedHosts, sshNewHost, sshNamePlaceholder, sshHostPlaceholder
+    case sshPortPlaceholder, sshUsernamePlaceholder, sshPasswordPlaceholder
+    case sshConnect, sshSaveAndConnect, sshDisconnect, sshConnecting, sshFailed
+
     // Errors
     case errReadFolder, errCreateFile, errCreateFolder, errRename, errDelete, errOpenFile, errSaveFailed
 }
@@ -174,6 +180,23 @@ enum L10n {
         case .gitNoCommits: return "Chưa có commit nào."
         case .gitBranchesSection: return "Chuyển nhánh"
 
+        case .terminalTitle: return "Terminal"
+        case .terminalLocal: return "Local"
+        case .terminalClear: return "Xoá màn hình"
+        case .sshTitle: return "SSH"
+        case .sshSavedHosts: return "Host đã lưu"
+        case .sshNewHost: return "Kết nối SSH mới"
+        case .sshNamePlaceholder: return "Tên gợi nhớ (tuỳ chọn)"
+        case .sshHostPlaceholder: return "Hostname hoặc IP"
+        case .sshPortPlaceholder: return "Port (22)"
+        case .sshUsernamePlaceholder: return "Username"
+        case .sshPasswordPlaceholder: return "Mật khẩu (lưu Keychain)"
+        case .sshConnect: return "Kết nối"
+        case .sshSaveAndConnect: return "Lưu & Kết nối"
+        case .sshDisconnect: return "Ngắt kết nối"
+        case .sshConnecting: return "Đang kết nối"
+        case .sshFailed: return "Lỗi SSH"
+
         case .errReadFolder: return "Không đọc được thư mục: %@"
         case .errCreateFile: return "Không tạo được file: %@"
         case .errCreateFolder: return "Không tạo được thư mục: %@"
@@ -284,6 +307,23 @@ enum L10n {
         case .gitHistorySection: return "Recent Commits"
         case .gitNoCommits: return "No commits yet."
         case .gitBranchesSection: return "Switch Branch"
+
+        case .terminalTitle: return "Terminal"
+        case .terminalLocal: return "Local"
+        case .terminalClear: return "Clear"
+        case .sshTitle: return "SSH"
+        case .sshSavedHosts: return "Saved Hosts"
+        case .sshNewHost: return "New SSH Host"
+        case .sshNamePlaceholder: return "Label (optional)"
+        case .sshHostPlaceholder: return "Hostname or IP"
+        case .sshPortPlaceholder: return "Port (22)"
+        case .sshUsernamePlaceholder: return "Username"
+        case .sshPasswordPlaceholder: return "Password (Keychain)"
+        case .sshConnect: return "Connect"
+        case .sshSaveAndConnect: return "Save & Connect"
+        case .sshDisconnect: return "Disconnect"
+        case .sshConnecting: return "Connecting"
+        case .sshFailed: return "SSH Error"
 
         case .errReadFolder: return "Failed to read folder: %@"
         case .errCreateFile: return "Failed to create file: %@"

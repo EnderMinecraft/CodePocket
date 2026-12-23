@@ -24,6 +24,7 @@ struct iPadWorkspaceView: View {
     @EnvironmentObject private var store: WorkspaceStore
     @EnvironmentObject private var settings: AppSettings
     @ObservedObject var editorController: EditorController
+    @ObservedObject var terminalController: TerminalSessionController
 
     @Binding var showFindReplace: Bool
     @Binding var showCommandPalette: Bool
@@ -46,6 +47,11 @@ struct iPadWorkspaceView: View {
     @State private var secondaryTabID: URL?
     @StateObject private var secondaryController = EditorController()
 
+    // Bottom Terminal Panel state (Stage 3)
+    @State private var showTerminal = false
+    @State private var terminalHeight: CGFloat = 240
+    @State private var terminalDragStartHeight: CGFloat?
+
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
@@ -60,8 +66,20 @@ struct iPadWorkspaceView: View {
                     resizeHandle
                 }
 
-                editorArea
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: 0) {
+                    editorArea
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                    if showTerminal {
+                        terminalResizeHandle
+                        TerminalPanelView(controller: terminalController) {
+                            withAnimation(.easeInOut(duration: 0.16)) {
+                                showTerminal = false
+                            }
+                        }
+                        .frame(height: terminalHeight)
+                    }
+                }
             }
 
             Divider()
@@ -138,6 +156,19 @@ struct iPadWorkspaceView: View {
             }
 
             Spacer()
+
+            Button {
+                withAnimation(.easeInOut(duration: 0.16)) {
+                    showTerminal.toggle()
+                }
+            } label: {
+                Image(systemName: "terminal")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(showTerminal ? Color.accentColor : Color.secondary)
+                    .frame(width: 44, height: 40)
+            }
+            .buttonStyle(.plain)
+            .hoverEffect(.highlight)
 
             Button { showCommandPalette = true } label: {
                 Image(systemName: "magnifyingglass")
@@ -278,6 +309,26 @@ struct iPadWorkspaceView: View {
                     }
                     .onEnded { _ in
                         dragStartWidth = nil
+                    }
+            )
+    }
+
+    private var terminalResizeHandle: some View {
+        Rectangle()
+            .fill(Color.secondary.opacity(0.28))
+            .frame(height: 5)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 1)
+                    .onChanged { value in
+                        if terminalDragStartHeight == nil {
+                            terminalDragStartHeight = terminalHeight
+                        }
+                        let proposed = (terminalDragStartHeight ?? terminalHeight) - value.translation.height
+                        terminalHeight = min(max(proposed, 140), 460)
+                    }
+                    .onEnded { _ in
+                        terminalDragStartHeight = nil
                     }
             )
     }
@@ -588,6 +639,17 @@ struct iPadWorkspaceView: View {
             }
             .buttonStyle(.plain)
 
+            Button {
+                withAnimation(.easeInOut(duration: 0.16)) {
+                    showTerminal.toggle()
+                }
+            } label: {
+                Label(settings.s(.terminalTitle), systemImage: "terminal")
+                    .font(.compatMono(.caption2))
+                    .foregroundStyle(showTerminal ? Color.accentColor : Color.secondary)
+            }
+            .buttonStyle(.plain)
+
             Spacer()
 
             if let tab = activeTab {
@@ -636,6 +698,10 @@ struct iPadWorkspaceView: View {
                 withAnimation(.easeInOut(duration: 0.16)) { showSidebar.toggle() }
             }
             .keyboardShortcut("b", modifiers: .command)
+            Button("") {
+                withAnimation(.easeInOut(duration: 0.16)) { showTerminal.toggle() }
+            }
+            .keyboardShortcut("`", modifiers: .control)
             Button("") {
                 if store.rootURL != nil { onNewFile() }
             }
