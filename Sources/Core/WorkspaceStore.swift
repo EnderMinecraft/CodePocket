@@ -18,13 +18,35 @@ struct EditorTab: Identifiable, Equatable {
     var isDirty: Bool = false
 }
 
+enum WorkspaceError: Equatable {
+    case readFolder(String)
+    case createFile(String)
+    case createFolder(String)
+    case rename(String)
+    case delete(String)
+    case openFile(name: String, detail: String)
+    case saveFailed(String)
+
+    func localized(in lang: AppLanguage) -> String {
+        switch self {
+        case .readFolder(let msg): return L10n.format(.errReadFolder, lang: lang, msg)
+        case .createFile(let msg): return L10n.format(.errCreateFile, lang: lang, msg)
+        case .createFolder(let msg): return L10n.format(.errCreateFolder, lang: lang, msg)
+        case .rename(let msg): return L10n.format(.errRename, lang: lang, msg)
+        case .delete(let msg): return L10n.format(.errDelete, lang: lang, msg)
+        case .openFile(let name, let detail): return L10n.format(.errOpenFile, lang: lang, name, detail)
+        case .saveFailed(let msg): return L10n.format(.errSaveFailed, lang: lang, msg)
+        }
+    }
+}
+
 @MainActor
 final class WorkspaceStore: ObservableObject {
     @Published var rootURL: URL?
     @Published var tree: [FileNode] = []
     @Published var tabs: [EditorTab] = []
     @Published var activeTabID: URL?
-    @Published var lastError: String?
+    @Published var lastError: WorkspaceError?
 
     private var activeScopedURL: URL?
     private var activeScopedFiles: Set<URL> = []
@@ -41,8 +63,7 @@ final class WorkspaceStore: ObservableObject {
         if let old = activeScopedURL, old != url {
             old.stopAccessingSecurityScopedResource()
         }
-        let granted = url.startAccessingSecurityScopedResource()
-        if granted {
+        if url.startAccessingSecurityScopedResource() {
             activeScopedURL = url
         }
         BookmarkManager.save(url)
@@ -61,7 +82,7 @@ final class WorkspaceStore: ObservableObject {
             lastError = nil
         } catch {
             tree = []
-            lastError = "Không đọc được thư mục: \(error.localizedDescription)"
+            lastError = .readFolder(error.localizedDescription)
         }
     }
 
@@ -89,11 +110,35 @@ final class WorkspaceStore: ObservableObject {
         }
     }
 
-    func createNewFile(named rawName: String) {
-        guard let rootURL else { return }
+    func allFiles() -> [FileNode] {
+        var result: [FileNode] = []
+        func collect(_ nodes: [FileNode]) {
+            for node in nodes {
+                if node.isDirectory {
+                    if let children = node.children { collect(children) }
+                } else {
+                    result.append(node)
+                }
+            }
+        }
+        collect(tree)
+        return result
+    }
+
+    func relativePath(for url: URL) -> String {
+        guard let rootPath = rootURL?.path else { return url.lastPathComponent }
+        if url.path.hasPrefix(rootPath) {
+            let trimmed = String(url.path.dropFirst(rootPath.count))
+            return trimmed.hasPrefix("/") ? String(trimmed.dropFirst()) : trimmed
+        }
+        return url.lastPathComponent
+    }
+
+    func createNewFile(named rawName: String, in directory: URL? = nil) {
+        guard let baseDir = directory ?? rootURL else { return }
         let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
-        let target = rootURL.appendingPathComponent(name)
+        let target = baseDir.appendingPathComponent(name)
         do {
             if !FileManager.default.fileExists(atPath: target.path) {
                 try "".write(to: target, atomically: true, encoding: .utf8)
@@ -101,15 +146,56 @@ final class WorkspaceStore: ObservableObject {
             reloadTree()
             openFile(target)
         } catch {
-            lastError = "Không tạo được file: \(error.localizedDescription)"
+            lastError = .createFile(error.localizedDescription)
         }
     }
 
+    func createNewFolder(named rawName: String, in directory: URL? = nil) {
+        guard let baseDir = directory ?? rootURL else { return }
+        let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        let target = baseDir.appendingPathComponent(name, isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+            reloadTree()
+        } catch {
+            lastError = .createFolder(error.localizedDescription)
+        }
+    }
+
+    func renameNode(_ node: FileNode, to rawNewName: String) {
+        let newName = rawNewName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !newName.isEmpty, newName != node.name else { return }
+        let newURL = node.url.deletingLastPathComponent().appendingPathComponent(newName)
+        do {
+            try FileManager.default.moveItem(at: node.url, to: newURL)
+            // Cập nhật tab đang mở nếu trùng file
+            if let idx = tabs.firstIndex(where: { $0.id == node.url }) {
+                let text = tabs[idx].text
+                let isDirty = tabs[idx].isDirty
+                tabs[idx] = EditorTab(id: newURL, text: text, isDirty: isDirty)
+                if activeTabID == node.url {
+                    activeTabID = newURL
+                }
+            }
+            reloadTree()
+        } catch {
+            lastError = .rename(error.localizedDescription)
+        }
+    }
+
+    func deleteNode(_ node: FileNode) {
+        do {
+            try FileManager.default.removeItem(at: node.url)
+            closeTab(node.url)
+            reloadTree()
+        } catch {
+            lastError = .delete(error.localizedDescription)
+        }
+    }
 
     func openSingleFile(_ url: URL) {
-        let granted = url.startAccessingSecurityScopedResource()
-        if granted {
-            // Lưu tạm để còn quyền ghi khi bấm Lưu
+        if url.startAccessingSecurityScopedResource() {
             activeScopedFiles.insert(url)
         }
         openFile(url)
@@ -127,7 +213,6 @@ final class WorkspaceStore: ObservableObject {
             activeTabID = tab.id
             lastError = nil
         } catch {
-            // Fallback Latin-1 / thông báo rõ nếu là file nhị phân
             if let data = try? Data(contentsOf: url),
                let fallback = String(data: data, encoding: .isoLatin1) {
                 let tab = EditorTab(id: url, text: fallback)
@@ -135,7 +220,7 @@ final class WorkspaceStore: ObservableObject {
                 activeTabID = tab.id
                 lastError = nil
             } else {
-                lastError = "Không mở được file \(url.lastPathComponent): \(error.localizedDescription)"
+                lastError = .openFile(name: url.lastPathComponent, detail: error.localizedDescription)
             }
         }
     }
@@ -154,7 +239,7 @@ final class WorkspaceStore: ObservableObject {
             tabs[idx].isDirty = false
             lastError = nil
         } catch {
-            lastError = "Lưu thất bại: \(error.localizedDescription)"
+            lastError = .saveFailed(error.localizedDescription)
         }
     }
 

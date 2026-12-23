@@ -10,9 +10,17 @@ struct ContentView: View {
     @State private var showFolderPicker = false
     @State private var showFilePicker = false
     @State private var showNewFileAlert = false
+    @State private var showNewFolderAlert = false
     @State private var showSettings = false
-    @State private var newFileName = ""
+    @State private var showCommandPalette = false
+    @State private var showSourceControl = false
+    @State private var showFindReplace = false
     @State private var pushEditorOnCompact = false
+
+    @State private var newItemName = ""
+    @State private var nodeToRename: FileNode?
+    @State private var renameText = ""
+    @State private var nodeToDelete: FileNode?
 
     var body: some View {
         Group {
@@ -37,6 +45,21 @@ struct ContentView: View {
             SettingsView()
                 .environmentObject(settings)
         }
+        .sheet(isPresented: $showSourceControl) {
+            SourceControlView()
+                .environmentObject(store)
+                .environmentObject(settings)
+        }
+        .sheet(isPresented: $showCommandPalette) {
+            CommandPaletteView(commands: paletteCommands) { url in
+                store.openFile(url)
+                if sizeClass == .compact {
+                    pushEditorOnCompact = true
+                }
+            }
+            .environmentObject(store)
+            .environmentObject(settings)
+        }
         .fileImporter(
             isPresented: $showFolderPicker,
             allowedContentTypes: [.folder],
@@ -58,38 +81,107 @@ struct ContentView: View {
                 }
             }
         }
-        .alert(settings.t("Tạo file mới", "New File"), isPresented: $showNewFileAlert) {
-            TextField(settings.t("ví dụ: main.swift", "e.g. main.swift"), text: $newFileName)
+        .alert(settings.s(.newFile), isPresented: $showNewFileAlert) {
+            TextField(settings.s(.newFilePlaceholder), text: $newItemName)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-            Button(settings.t("Tạo", "Create")) {
-                store.createNewFile(named: newFileName)
-                newFileName = ""
+            Button(settings.s(.create)) {
+                store.createNewFile(named: newItemName)
+                newItemName = ""
                 if sizeClass == .compact, store.activeTabID != nil {
                     pushEditorOnCompact = true
                 }
             }
-            Button(settings.t("Huỷ", "Cancel"), role: .cancel) {
-                newFileName = ""
+            Button(settings.s(.cancel), role: .cancel) { newItemName = "" }
+        }
+        .alert(settings.s(.newFolder), isPresented: $showNewFolderAlert) {
+            TextField(settings.s(.newFolderPlaceholder), text: $newItemName)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Button(settings.s(.create)) {
+                store.createNewFolder(named: newItemName)
+                newItemName = ""
             }
+            Button(settings.s(.cancel), role: .cancel) { newItemName = "" }
         }
         .alert(
-            settings.t("Thông báo", "Notice"),
+            settings.s(.rename),
+            isPresented: Binding(
+                get: { nodeToRename != nil },
+                set: { if !$0 { nodeToRename = nil } }
+            )
+        ) {
+            TextField(settings.s(.renamePlaceholder), text: $renameText)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Button(settings.s(.save)) {
+                if let node = nodeToRename {
+                    store.renameNode(node, to: renameText)
+                }
+                nodeToRename = nil
+            }
+            Button(settings.s(.cancel), role: .cancel) { nodeToRename = nil }
+        }
+        .alert(
+            settings.s(.deleteConfirmTitle),
+            isPresented: Binding(
+                get: { nodeToDelete != nil },
+                set: { if !$0 { nodeToDelete = nil } }
+            )
+        ) {
+            Button(settings.s(.delete), role: .destructive) {
+                if let node = nodeToDelete {
+                    store.deleteNode(node)
+                }
+                nodeToDelete = nil
+            }
+            Button(settings.s(.cancel), role: .cancel) { nodeToDelete = nil }
+        } message: {
+            Text(settings.f(.deleteConfirmMessage, nodeToDelete?.name ?? ""))
+        }
+        .alert(
+            settings.s(.notice),
             isPresented: Binding(
                 get: { store.lastError != nil },
                 set: { if !$0 { store.lastError = nil } }
             )
         ) {
-            Button("OK") { store.lastError = nil }
+            Button(settings.s(.ok)) { store.lastError = nil }
         } message: {
-            Text(store.lastError ?? "")
+            Text(store.lastError?.localized(in: settings.language) ?? "")
         }
+    }
+
+    private var paletteCommands: [PaletteCommand] {
+        var list: [PaletteCommand] = [
+            PaletteCommand(title: settings.s(.openFile), icon: "doc") { showFilePicker = true },
+            PaletteCommand(title: settings.s(.openFolder), icon: "folder") { showFolderPicker = true },
+            PaletteCommand(title: settings.s(.sourceControlTitle), icon: "arrow.triangle.branch") { showSourceControl = true },
+            PaletteCommand(title: settings.s(.settingsTitle), icon: "gearshape") { showSettings = true }
+        ]
+        if store.rootURL != nil {
+            list.append(PaletteCommand(title: settings.s(.newFile), icon: "doc.badge.plus") { showNewFileAlert = true })
+            list.append(PaletteCommand(title: settings.s(.newFolder), icon: "folder.badge.plus") { showNewFolderAlert = true })
+        }
+        if store.activeTabID != nil {
+            list.append(PaletteCommand(title: settings.s(.find), icon: "magnifyingglass") {
+                if sizeClass == .compact { pushEditorOnCompact = true }
+                showFindReplace = true
+            })
+            list.append(PaletteCommand(title: settings.s(.save), icon: "square.and.arrow.down") { store.saveActiveTab() })
+        }
+        for theme in EditorThemeID.allCases {
+            list.append(PaletteCommand(title: "\(settings.s(.theme)): \(theme.displayName)", icon: "paintpalette") {
+                settings.themeRaw = theme.rawValue
+            })
+        }
+        return list
     }
 
     private var activeTabName: String {
         guard let id = store.activeTabID,
               let tab = store.tabs.first(where: { $0.id == id }) else {
-            return "Editor"
+            return settings.s(.editorTitle)
         }
         return tab.isDirty ? "• \(tab.name)" : tab.name
     }
@@ -99,43 +191,53 @@ struct ContentView: View {
             FileTreeView(
                 nodes: store.tree,
                 hasRootFolder: store.rootURL != nil,
-                errorMessage: store.lastError
-            ) { url in
-                store.openFile(url)
-                if sizeClass == .compact {
-                    pushEditorOnCompact = true
+                errorMessage: store.lastError?.localized(in: settings.language),
+                onSelectFile: { url in
+                    store.openFile(url)
+                    if sizeClass == .compact {
+                        pushEditorOnCompact = true
+                    }
+                },
+                onRename: { node in
+                    renameText = node.name
+                    nodeToRename = node
+                },
+                onDelete: { node in
+                    nodeToDelete = node
                 }
-            }
+            )
         }
         .refreshable {
             store.reloadTree()
         }
-        .navigationTitle(store.rootURL?.lastPathComponent ?? "Explorer")
+        .navigationTitle(store.rootURL?.lastPathComponent ?? settings.s(.explorerTitle))
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button {
-                    showSettings = true
-                } label: {
+            ToolbarItemGroup(placement: .topBarLeading) {
+                Button { showSettings = true } label: {
                     Image(systemName: "gearshape")
                 }
+                Button { showSourceControl = true } label: {
+                    Image(systemName: "arrow.triangle.branch")
+                }
             }
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button { showCommandPalette = true } label: {
+                    Image(systemName: "magnifyingglass")
+                }
                 Menu {
-                    Button {
-                        showFilePicker = true
-                    } label: {
-                        Label(settings.t("Mở file", "Open File"), systemImage: "doc")
+                    Button { showFilePicker = true } label: {
+                        Label(settings.s(.openFile), systemImage: "doc")
                     }
-                    Button {
-                        showFolderPicker = true
-                    } label: {
-                        Label(settings.t("Mở thư mục", "Open Folder"), systemImage: "folder")
+                    Button { showFolderPicker = true } label: {
+                        Label(settings.s(.openFolder), systemImage: "folder")
                     }
                     if store.rootURL != nil {
-                        Button {
-                            showNewFileAlert = true
-                        } label: {
-                            Label(settings.t("Tạo file mới", "New File"), systemImage: "doc.badge.plus")
+                        Divider()
+                        Button { showNewFileAlert = true } label: {
+                            Label(settings.s(.newFile), systemImage: "doc.badge.plus")
+                        }
+                        Button { showNewFolderAlert = true } label: {
+                            Label(settings.s(.newFolder), systemImage: "folder.badge.plus")
                         }
                     }
                 } label: {
@@ -149,6 +251,18 @@ struct ContentView: View {
         VStack(spacing: 0) {
             if !store.tabs.isEmpty {
                 tabBar
+            }
+            if showFindReplace,
+               let activeID = store.activeTabID {
+                FindReplaceBar(
+                    controller: editorController,
+                    onTextChanged: { updated in
+                        store.updateText(updated, for: activeID)
+                    },
+                    onClose: {
+                        showFindReplace = false
+                    }
+                )
             }
             if let activeID = store.activeTabID,
                let tab = store.tabs.first(where: { $0.id == activeID }) {
@@ -169,6 +283,7 @@ struct ContentView: View {
                         QuickActionBar(
                             controller: editorController,
                             indentString: settings.indentString,
+                            onFind: { showFindReplace.toggle() },
                             onSave: { store.saveActiveTab() }
                         )
                     }
@@ -179,12 +294,14 @@ struct ContentView: View {
         }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button {
-                    showSettings = true
-                } label: {
-                    Image(systemName: "gearshape")
+                Button { showCommandPalette = true } label: {
+                    Image(systemName: "command")
                 }
-                Button(settings.t("Lưu", "Save")) {
+                Button { showFindReplace.toggle() } label: {
+                    Image(systemName: "magnifyingglass")
+                }
+                .disabled(store.activeTabID == nil)
+                Button(settings.s(.save)) {
                     store.saveActiveTab()
                 }
                 .disabled(store.activeTabID == nil)
@@ -199,7 +316,7 @@ struct ContentView: View {
                 .foregroundStyle(.secondary)
             Text("CodePocket")
                 .font(.title3.weight(.semibold))
-            Text(settings.t("Chọn file ở Explorer hoặc nhấn + để mở file/thư mục.", "Pick a file in Explorer or tap + to open a file/folder."))
+            Text(settings.s(.emptyStateHint))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

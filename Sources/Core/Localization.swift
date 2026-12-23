@@ -1,0 +1,235 @@
+import Foundation
+
+enum AppLanguage: String, CaseIterable, Identifiable {
+    case system
+    case vi
+    case en
+
+    var id: String { rawValue }
+
+    var resolved: AppLanguage {
+        switch self {
+        case .vi, .en: return self
+        case .system:
+            let preferred = Locale.preferredLanguages.first?.lowercased() ?? "en"
+            return preferred.hasPrefix("vi") ? .vi : .en
+        }
+    }
+
+    func displayName(in current: AppLanguage) -> String {
+        switch self {
+        case .system: return current.resolved == .vi ? "Theo hệ thống" : "System Default"
+        case .vi: return "Tiếng Việt"
+        case .en: return "English"
+        }
+    }
+}
+
+enum L10nKey {
+    // Explorer & Navigation
+    case explorerTitle, editorTitle, emptyNoFolder, emptyFolder, folderReadErrorTitle
+    case openFile, openFolder, newFile, newFolder, newFilePlaceholder, newFolderPlaceholder
+    case rename, renamePlaceholder, delete, deleteConfirmTitle, deleteConfirmMessage
+    case create, cancel, save, done, ok, notice, emptyStateHint
+
+    // Find / Replace
+    case find, replace, replaceAll, findPlaceholder, replacePlaceholder, noMatches
+
+    // Command Palette
+    case commandPaletteTitle, commandPalettePlaceholder, commandsSection, filesSection
+
+    // Settings
+    case settingsTitle, sectionGeneral, language
+    case sectionEditor, theme, fontSize, lineNumbers, invisibleCharacters, quickActionBar, tabWidth, spacesForTab
+    case sectionExtensions, soonBadge, extTerminal, extThemes
+    case sectionAbout, version
+
+    // Git / Source Control
+    case sourceControlTitle, gitNotARepo, gitBranch, gitRemote, gitTokenSection, gitHostPlaceholder
+    case gitTokenPlaceholder, gitSaveToken, gitTokenSaved, gitCommitSection, gitCommitMessagePlaceholder
+    case gitCommit, gitChangesSection, gitNoChanges, gitDiffTitle, gitNoDiff, gitLibgit2Note
+
+    // Errors
+    case errReadFolder, errCreateFile, errCreateFolder, errRename, errDelete, errOpenFile, errSaveFailed
+}
+
+enum L10n {
+    static func string(_ key: L10nKey, lang: AppLanguage) -> String {
+        switch lang.resolved {
+        case .vi: return vi(key)
+        case .en, .system: return en(key)
+        }
+    }
+
+    static func format(_ key: L10nKey, lang: AppLanguage, _ args: CVarArg...) -> String {
+        String(format: string(key, lang: lang), arguments: args)
+    }
+
+    private static func vi(_ key: L10nKey) -> String {
+        switch key {
+        case .explorerTitle: return "Trình duyệt"
+        case .editorTitle: return "Trình soạn thảo"
+        case .emptyNoFolder: return "Chưa mở thư mục nào. Nhấn + góc trên để mở file hoặc thư mục."
+        case .emptyFolder: return "Thư mục này đang trống. Nhấn + để tạo file mới."
+        case .folderReadErrorTitle: return "Lỗi đọc thư mục"
+        case .openFile: return "Mở file"
+        case .openFolder: return "Mở thư mục"
+        case .newFile: return "Tạo file mới"
+        case .newFolder: return "Tạo thư mục mới"
+        case .newFilePlaceholder: return "ví dụ: main.swift"
+        case .newFolderPlaceholder: return "ví dụ: Sources"
+        case .rename: return "Đổi tên"
+        case .renamePlaceholder: return "Tên mới"
+        case .delete: return "Xoá"
+        case .deleteConfirmTitle: return "Xác nhận xoá"
+        case .deleteConfirmMessage: return "Bạn có chắc muốn xoá \"%@\" không?"
+        case .create: return "Tạo"
+        case .cancel: return "Huỷ"
+        case .save: return "Lưu"
+        case .done: return "Xong"
+        case .ok: return "OK"
+        case .notice: return "Thông báo"
+        case .emptyStateHint: return "Chọn file ở Trình duyệt hoặc nhấn + để mở file/thư mục."
+
+        case .find: return "Tìm kiếm"
+        case .replace: return "Thay thế"
+        case .replaceAll: return "Tất cả"
+        case .findPlaceholder: return "Tìm..."
+        case .replacePlaceholder: return "Thay bằng..."
+        case .noMatches: return "0"
+
+        case .commandPaletteTitle: return "Command Palette"
+        case .commandPalettePlaceholder: return "Gõ lệnh hoặc tên file..."
+        case .commandsSection: return "Lệnh nhanh"
+        case .filesSection: return "File trong workspace"
+
+        case .settingsTitle: return "Cài đặt"
+        case .sectionGeneral: return "Chung"
+        case .language: return "Ngôn ngữ"
+        case .sectionEditor: return "Trình soạn thảo"
+        case .theme: return "Giao diện (Theme)"
+        case .fontSize: return "Cỡ chữ"
+        case .lineNumbers: return "Hiện số dòng"
+        case .invisibleCharacters: return "Hiện ký tự ẩn"
+        case .quickActionBar: return "Thanh phím tắt nhanh"
+        case .tabWidth: return "Độ rộng Tab"
+        case .spacesForTab: return "Dùng khoảng trắng thay Tab"
+        case .sectionExtensions: return "Mô-đun mở rộng (sắp tới)"
+        case .soonBadge: return "Sắp có"
+        case .extTerminal: return "Terminal & Remote SSH"
+        case .extThemes: return "Nhập Theme JSON tuỳ chỉnh"
+        case .sectionAbout: return "Thông tin"
+        case .version: return "Phiên bản"
+
+        case .sourceControlTitle: return "Source Control"
+        case .gitNotARepo: return "Thư mục hiện tại chưa phải là Git repository (.git)."
+        case .gitBranch: return "Nhánh"
+        case .gitRemote: return "Remote"
+        case .gitTokenSection: return "Xác thực Git (Keychain)"
+        case .gitHostPlaceholder: return "github.com"
+        case .gitTokenPlaceholder: return "Personal Access Token"
+        case .gitSaveToken: return "Lưu Token"
+        case .gitTokenSaved: return "Đã lưu Token vào Keychain."
+        case .gitCommitSection: return "Commit"
+        case .gitCommitMessagePlaceholder: return "Nhập nội dung commit..."
+        case .gitCommit: return "Commit"
+        case .gitChangesSection: return "Thay đổi"
+        case .gitNoChanges: return "Working tree sạch hoặc chưa liên kết libgit2.xcframework."
+        case .gitDiffTitle: return "Diff"
+        case .gitNoDiff: return "Chưa có dữ liệu diff."
+        case .gitLibgit2Note: return "Đã đọc nhánh & remote từ .git/. Các thao tác stage/commit/push/pull cần thêm libgit2.xcframework."
+
+        case .errReadFolder: return "Không đọc được thư mục: %@"
+        case .errCreateFile: return "Không tạo được file: %@"
+        case .errCreateFolder: return "Không tạo được thư mục: %@"
+        case .errRename: return "Không đổi tên được: %@"
+        case .errDelete: return "Không xoá được: %@"
+        case .errOpenFile: return "Không mở được file %@: %@"
+        case .errSaveFailed: return "Lưu thất bại: %@"
+        }
+    }
+
+    private static func en(_ key: L10nKey) -> String {
+        switch key {
+        case .explorerTitle: return "Explorer"
+        case .editorTitle: return "Editor"
+        case .emptyNoFolder: return "No folder open. Tap + to open a file or folder."
+        case .emptyFolder: return "This folder is empty. Tap + to create a new file."
+        case .folderReadErrorTitle: return "Folder Read Error"
+        case .openFile: return "Open File"
+        case .openFolder: return "Open Folder"
+        case .newFile: return "New File"
+        case .newFolder: return "New Folder"
+        case .newFilePlaceholder: return "e.g. main.swift"
+        case .newFolderPlaceholder: return "e.g. Sources"
+        case .rename: return "Rename"
+        case .renamePlaceholder: return "New name"
+        case .delete: return "Delete"
+        case .deleteConfirmTitle: return "Confirm Delete"
+        case .deleteConfirmMessage: return "Are you sure you want to delete \"%@\"?"
+        case .create: return "Create"
+        case .cancel: return "Cancel"
+        case .save: return "Save"
+        case .done: return "Done"
+        case .ok: return "OK"
+        case .notice: return "Notice"
+        case .emptyStateHint: return "Pick a file in Explorer or tap + to open a file or folder."
+
+        case .find: return "Find"
+        case .replace: return "Replace"
+        case .replaceAll: return "All"
+        case .findPlaceholder: return "Find..."
+        case .replacePlaceholder: return "Replace with..."
+        case .noMatches: return "0"
+
+        case .commandPaletteTitle: return "Command Palette"
+        case .commandPalettePlaceholder: return "Type a command or file name..."
+        case .commandsSection: return "Commands"
+        case .filesSection: return "Workspace Files"
+
+        case .settingsTitle: return "Settings"
+        case .sectionGeneral: return "General"
+        case .language: return "Language"
+        case .sectionEditor: return "Editor"
+        case .theme: return "Theme"
+        case .fontSize: return "Font Size"
+        case .lineNumbers: return "Line Numbers"
+        case .invisibleCharacters: return "Invisible Characters"
+        case .quickActionBar: return "Keyboard Quick-Action Bar"
+        case .tabWidth: return "Tab Width"
+        case .spacesForTab: return "Spaces for Tab"
+        case .sectionExtensions: return "Extensions (Coming Soon)"
+        case .soonBadge: return "Soon"
+        case .extTerminal: return "Terminal & Remote SSH"
+        case .extThemes: return "Import Custom JSON Themes"
+        case .sectionAbout: return "About"
+        case .version: return "Version"
+
+        case .sourceControlTitle: return "Source Control"
+        case .gitNotARepo: return "Current folder is not a Git repository (.git)."
+        case .gitBranch: return "Branch"
+        case .gitRemote: return "Remote"
+        case .gitTokenSection: return "Git Auth (Keychain)"
+        case .gitHostPlaceholder: return "github.com"
+        case .gitTokenPlaceholder: return "Personal Access Token"
+        case .gitSaveToken: return "Save Token"
+        case .gitTokenSaved: return "Token saved to Keychain."
+        case .gitCommitSection: return "Commit"
+        case .gitCommitMessagePlaceholder: return "Commit message..."
+        case .gitCommit: return "Commit"
+        case .gitChangesSection: return "Changes"
+        case .gitNoChanges: return "Working tree is clean or libgit2.xcframework is not linked."
+        case .gitDiffTitle: return "Diff"
+        case .gitNoDiff: return "No diff data."
+        case .gitLibgit2Note: return "Branch & remote are read directly from .git/. Stage/commit/push/pull require linking libgit2.xcframework."
+
+        case .errReadFolder: return "Failed to read folder: %@"
+        case .errCreateFile: return "Failed to create file: %@"
+        case .errCreateFolder: return "Failed to create folder: %@"
+        case .errRename: return "Failed to rename: %@"
+        case .errDelete: return "Failed to delete: %@"
+        case .errOpenFile: return "Failed to open file %@: %@"
+        case .errSaveFailed: return "Save failed: %@"
+        }
+    }
+}

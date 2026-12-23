@@ -5,6 +5,10 @@ import Runestone
 final class EditorController: ObservableObject {
     weak var textView: TextView?
 
+    @Published var matchCount: Int = 0
+    @Published var currentMatchIndex: Int = 0
+    private var matches: [NSRange] = []
+
     func insert(_ text: String) {
         textView?.insertText(text)
     }
@@ -19,6 +23,91 @@ final class EditorController: ObservableObject {
 
     func dismissKeyboard() {
         textView?.resignFirstResponder()
+    }
+
+    func updateSearch(query: String, caseSensitive: Bool, useRegex: Bool) {
+        guard let textView, !query.isEmpty else {
+            matches = []
+            matchCount = 0
+            currentMatchIndex = 0
+            return
+        }
+        let source = textView.text as NSString
+        var found: [NSRange] = []
+
+        if useRegex {
+            let options: NSRegularExpression.Options = caseSensitive ? [] : [.caseInsensitive]
+            if let regex = try? NSRegularExpression(pattern: query, options: options) {
+                found = regex.matches(in: textView.text, range: NSRange(location: 0, length: source.length)).map(\.range)
+            }
+        } else {
+            var searchRange = NSRange(location: 0, length: source.length)
+            let options: NSString.CompareOptions = caseSensitive ? [] : [.caseInsensitive]
+            while searchRange.location < source.length {
+                let r = source.range(of: query, options: options, range: searchRange)
+                if r.location == NSNotFound { break }
+                found.append(r)
+                let nextLoc = r.location + max(r.length, 1)
+                searchRange = NSRange(location: nextLoc, length: max(source.length - nextLoc, 0))
+            }
+        }
+
+        matches = found
+        matchCount = found.count
+        currentMatchIndex = found.isEmpty ? 0 : 1
+        if let first = found.first {
+            select(range: first)
+        }
+    }
+
+    func nextMatch() {
+        guard !matches.isEmpty else { return }
+        currentMatchIndex = (currentMatchIndex % matches.count) + 1
+        select(range: matches[currentMatchIndex - 1])
+    }
+
+    func previousMatch() {
+        guard !matches.isEmpty else { return }
+        currentMatchIndex = currentMatchIndex <= 1 ? matches.count : currentMatchIndex - 1
+        select(range: matches[currentMatchIndex - 1])
+    }
+
+    func replaceCurrent(with replacement: String, onTextChanged: (String) -> Void) {
+        guard let textView, !matches.isEmpty, currentMatchIndex >= 1, currentMatchIndex <= matches.count else { return }
+        let range = matches[currentMatchIndex - 1]
+        let mutable = NSMutableString(string: textView.text)
+        guard NSMaxRange(range) <= mutable.length else { return }
+        mutable.replaceCharacters(in: range, with: replacement)
+        let updated = mutable as String
+        textView.text = updated
+        onTextChanged(updated)
+    }
+
+    func replaceAll(query: String, with replacement: String, caseSensitive: Bool, useRegex: Bool, onTextChanged: (String) -> Void) {
+        guard let textView, !query.isEmpty else { return }
+        let source = textView.text
+        let updated: String
+        if useRegex {
+            let options: NSRegularExpression.Options = caseSensitive ? [] : [.caseInsensitive]
+            guard let regex = try? NSRegularExpression(pattern: query, options: options) else { return }
+            updated = regex.stringByReplacingMatches(
+                in: source,
+                range: NSRange(location: 0, length: (source as NSString).length),
+                withTemplate: replacement
+            )
+        } else {
+            let options: String.CompareOptions = caseSensitive ? [] : [.caseInsensitive]
+            updated = source.replacingOccurrences(of: query, with: replacement, options: options)
+        }
+        textView.text = updated
+        onTextChanged(updated)
+        updateSearch(query: query, caseSensitive: caseSensitive, useRegex: useRegex)
+    }
+
+    private func select(range: NSRange) {
+        guard let textView else { return }
+        textView.selectedRange = range
+        textView.scrollRangeToVisible(range)
     }
 }
 
@@ -35,7 +124,6 @@ struct RunestoneEditorView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> TextView {
         let textView = TextView()
-        textView.backgroundColor = UIColor(red: 0.11, green: 0.12, blue: 0.14, alpha: 1)
         textView.lineHeightMultiplier = 1.25
         textView.autocapitalizationType = .none
         textView.autocorrectionType = .no
@@ -59,6 +147,8 @@ struct RunestoneEditorView: UIViewRepresentable {
     }
 
     private func applySettings(to textView: TextView) {
+        let theme = CodePocketTheme(themeID: settings.editorTheme, fontSize: CGFloat(settings.fontSize))
+        textView.backgroundColor = theme.palette.background
         textView.showLineNumbers = settings.showLineNumbers
         textView.showSpaces = settings.showInvisibles
         textView.showLineBreaks = settings.showInvisibles
@@ -66,8 +156,7 @@ struct RunestoneEditorView: UIViewRepresentable {
         textView.indentStrategy = settings.useSpacesForTabs
             ? .space(length: settings.tabWidth)
             : .tab(length: settings.tabWidth)
-        let theme = DefaultTheme()
-        textView.theme = SizedTheme(base: theme, fontSize: CGFloat(settings.fontSize))
+        textView.theme = theme
     }
 
     private func makeState(text: String) -> TextViewState {
@@ -90,45 +179,14 @@ struct RunestoneEditorView: UIViewRepresentable {
     }
 }
 
-private final class SizedTheme: Runestone.Theme {
-    private let base: DefaultTheme
-    private let fontSize: CGFloat
-
-    init(base: DefaultTheme, fontSize: CGFloat) {
-        self.base = base
-        self.fontSize = fontSize
-    }
-
-    var font: UIFont { .monospacedSystemFont(ofSize: fontSize, weight: .regular) }
-    var textColor: UIColor { base.textColor }
-    var gutterBackgroundColor: UIColor { base.gutterBackgroundColor }
-    var gutterHairlineColor: UIColor { base.gutterHairlineColor }
-    var lineNumberColor: UIColor { base.lineNumberColor }
-    var lineNumberFont: UIFont { .monospacedSystemFont(ofSize: max(fontSize - 2, 10), weight: .regular) }
-    var selectedLineBackgroundColor: UIColor { base.selectedLineBackgroundColor }
-    var selectedLinesLineNumberColor: UIColor { base.selectedLinesLineNumberColor }
-    var selectedLinesGutterBackgroundColor: UIColor { base.selectedLinesGutterBackgroundColor }
-    var invisibleCharactersColor: UIColor { base.invisibleCharactersColor }
-    var pageGuideHairlineColor: UIColor { base.pageGuideHairlineColor }
-    var pageGuideBackgroundColor: UIColor { base.pageGuideBackgroundColor }
-    var markedTextBackgroundColor: UIColor { base.markedTextBackgroundColor }
-
-    func textColor(for highlightName: String) -> UIColor? {
-        base.textColor(for: highlightName)
-    }
-
-    func fontTraits(for highlightName: String) -> FontTraits {
-        base.fontTraits(for: highlightName)
-    }
-}
-
 struct QuickActionBar: View {
     @ObservedObject var controller: EditorController
     let indentString: String
+    let onFind: () -> Void
     let onSave: () -> Void
 
     private let symbols: [String] = [
-        "{", "}", "[", "]", "(", ")", ";", ":", """, "'", "=", "<", ">", "/", "_", "-"
+        "{", "}", "[", "]", "(", ")", ";", ":", "\"", "'", "=", "<", ">", "/", "_", "-"
     ]
 
     var body: some View {
@@ -144,24 +202,17 @@ struct QuickActionBar: View {
                         }
                     }
                     Divider().frame(height: 20)
-                    iconButton("arrow.uturn.backward") {
-                        controller.undo()
-                    }
-                    iconButton("arrow.uturn.forward") {
-                        controller.redo()
-                    }
+                    iconButton("arrow.uturn.backward") { controller.undo() }
+                    iconButton("arrow.uturn.forward") { controller.redo() }
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 6)
             }
 
             HStack(spacing: 4) {
-                iconButton("square.and.arrow.down") {
-                    onSave()
-                }
-                iconButton("keyboard.chevron.compact.down") {
-                    controller.dismissKeyboard()
-                }
+                iconButton("magnifyingglass") { onFind() }
+                iconButton("square.and.arrow.down") { onSave() }
+                iconButton("keyboard.chevron.compact.down") { controller.dismissKeyboard() }
             }
             .padding(.trailing, 8)
         }

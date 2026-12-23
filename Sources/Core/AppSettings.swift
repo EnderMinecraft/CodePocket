@@ -1,22 +1,11 @@
 import Foundation
 import SwiftUI
 
-enum AppLanguage: String, CaseIterable, Identifiable {
-    case vi
-    case en
-
-    var id: String { rawValue }
-
-    var displayName: String {
-        switch self {
-        case .vi: return "Tiếng Việt"
-        case .en: return "English"
-        }
-    }
-}
-
 final class AppSettings: ObservableObject {
-    @AppStorage("appLanguage") var languageRaw: String = AppLanguage.vi.rawValue {
+    @AppStorage("appLanguage") var languageRaw: String = AppLanguage.system.rawValue {
+        willSet { objectWillChange.send() }
+    }
+    @AppStorage("editorTheme") var themeRaw: String = EditorThemeID.darkPlus.rawValue {
         willSet { objectWillChange.send() }
     }
     @AppStorage("editorFontSize") var fontSize: Double = 14 {
@@ -39,15 +28,24 @@ final class AppSettings: ObservableObject {
     }
 
     var language: AppLanguage {
-        get { AppLanguage(rawValue: languageRaw) ?? .vi }
+        get { AppLanguage(rawValue: languageRaw) ?? .system }
         set { languageRaw = newValue.rawValue }
+    }
+
+    var editorTheme: EditorThemeID {
+        get { EditorThemeID(rawValue: themeRaw) ?? .darkPlus }
+        set { themeRaw = newValue.rawValue }
     }
 
     var indentString: String {
         useSpacesForTabs ? String(repeating: " ", count: tabWidth) : "\t"
     }
 
-    func t(_ vi: String, _ en: String) -> String {
-        language == .vi ? vi : en
+    func s(_ key: L10nKey) -> String {
+        L10n.string(key, lang: language)
+    }
+
+    func f(_ key: L10nKey, _ args: CVarArg...) -> String {
+        String(format: s(key), arguments: args)
     }
 }

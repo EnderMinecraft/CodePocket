@@ -7,18 +7,24 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section(settings.t("Chung", "General")) {
-                    Picker(settings.t("Ngôn ngữ", "Language"), selection: $settings.languageRaw) {
+                Section(settings.s(.sectionGeneral)) {
+                    Picker(settings.s(.language), selection: $settings.languageRaw) {
                         ForEach(AppLanguage.allCases) { lang in
-                            Text(lang.displayName).tag(lang.rawValue)
+                            Text(lang.displayName(in: settings.language)).tag(lang.rawValue)
                         }
                     }
                 }
 
-                Section(settings.t("Trình soạn thảo", "Editor")) {
+                Section(settings.s(.sectionEditor)) {
+                    Picker(settings.s(.theme), selection: $settings.themeRaw) {
+                        ForEach(EditorThemeID.allCases) { theme in
+                            Text(theme.displayName).tag(theme.rawValue)
+                        }
+                    }
+
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
-                            Text(settings.t("Cỡ chữ", "Font Size"))
+                            Text(settings.s(.fontSize))
                             Spacer()
                             Text("\(Int(settings.fontSize)) pt")
                                 .foregroundStyle(.secondary)
@@ -27,37 +33,33 @@ struct SettingsView: View {
                         Slider(value: $settings.fontSize, in: 11...24, step: 1)
                     }
 
-                    Toggle(settings.t("Hiện số dòng", "Line Numbers"), isOn: $settings.showLineNumbers)
-                    Toggle(settings.t("Hiện ký tự ẩn", "Invisible Characters"), isOn: $settings.showInvisibles)
-                    Toggle(settings.t("Thanh phím tắt nhanh", "Keyboard Quick-Action Bar"), isOn: $settings.showQuickActionBar)
+                    Toggle(settings.s(.lineNumbers), isOn: $settings.showLineNumbers)
+                    Toggle(settings.s(.invisibleCharacters), isOn: $settings.showInvisibles)
+                    Toggle(settings.s(.quickActionBar), isOn: $settings.showQuickActionBar)
 
-                    Picker(settings.t("Độ rộng Tab", "Tab Width"), selection: $settings.tabWidth) {
+                    Picker(settings.s(.tabWidth), selection: $settings.tabWidth) {
                         Text("2").tag(2)
                         Text("4").tag(4)
                     }
-                    Toggle(settings.t("Dùng khoảng trắng thay Tab", "Spaces for Tab"), isOn: $settings.useSpacesForTabs)
+                    Toggle(settings.s(.spacesForTab), isOn: $settings.useSpacesForTabs)
                 }
 
-                Section(settings.t("Mô-đun mở rộng (sắp tới)", "Extensions (Coming Soon)")) {
-                    comingSoonRow(
-                        icon: "arrow.triangle.branch",
-                        title: settings.t("Git / Source Control", "Git / Source Control")
-                    )
-                    comingSoonRow(
-                        icon: "terminal",
-                        title: settings.t("Terminal & Remote SSH", "Terminal & Remote SSH")
-                    )
-                    comingSoonRow(
-                        icon: "paintpalette",
-                        title: settings.t("Tuỳ chỉnh Theme JSON", "Custom JSON Themes")
-                    )
+                Section(settings.s(.sectionExtensions)) {
+                    comingSoonRow(icon: "terminal", title: settings.s(.extTerminal))
+                    comingSoonRow(icon: "paintpalette", title: settings.s(.extThemes))
                 }
 
-                Section(settings.t("Thông tin", "About")) {
+                Section(settings.s(.sectionAbout)) {
                     HStack {
                         Text("CodePocket")
                         Spacer()
-                        Text("0.1.0")
+                        Text("0.2.0")
+                            .foregroundStyle(.secondary)
+                    }
+                    HStack {
+                        Text(settings.s(.version))
+                        Spacer()
+                        Text("2")
                             .foregroundStyle(.secondary)
                     }
                     HStack {
@@ -69,11 +71,11 @@ struct SettingsView: View {
                     }
                 }
             }
-            .navigationTitle(settings.t("Cài đặt", "Settings"))
+            .navigationTitle(settings.s(.settingsTitle))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(settings.t("Xong", "Done")) {
+                    Button(settings.s(.done)) {
                         dismiss()
                     }
                 }
@@ -86,7 +88,7 @@ struct SettingsView: View {
             Label(title, systemImage: icon)
                 .foregroundStyle(.secondary)
             Spacer()
-            Text(settings.t("Sắp có", "Soon"))
+            Text(settings.s(.soonBadge))
                 .font(.caption)
                 .foregroundStyle(.tertiary)
         }
