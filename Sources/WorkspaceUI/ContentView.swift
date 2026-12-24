@@ -8,8 +8,7 @@ struct ContentView: View {
 
     @StateObject private var editorController = EditorController()
     @StateObject private var terminalController = TerminalSessionController()
-    @State private var showFolderPicker = false
-    @State private var showFilePicker = false
+    @State private var activePicker: ActivePicker?
     @State private var showNewFileAlert = false
     @State private var showNewFolderAlert = false
     @State private var showSettings = false
@@ -70,26 +69,24 @@ struct ContentView: View {
             .environmentObject(store)
             .environmentObject(settings)
         }
-        .fileImporter(
-            isPresented: $showFolderPicker,
-            allowedContentTypes: [.folder],
-            allowsMultipleSelection: false
-        ) { result in
-            if case .success(let urls) = result, let url = urls.first {
-                store.openFolder(url)
-            }
-        }
-        .fileImporter(
-            isPresented: $showFilePicker,
-            allowedContentTypes: [.item],
-            allowsMultipleSelection: false
-        ) { result in
-            if case .success(let urls) = result, let url = urls.first {
-                store.openSingleFile(url)
-                if sizeClass == .compact && !settings.forcePadLayout, store.activeTabID != nil {
-                    pushEditorOnCompact = true
+        .sheet(item: $activePicker) { picker in
+            DocumentPickerView(
+                contentTypes: picker == .folder ? [.folder] : [.item]
+            ) { url in
+                switch picker {
+                case .folder:
+                    store.openFolder(url)
+                case .file:
+                    store.openSingleFile(url)
+                    if sizeClass == .compact && !settings.forcePadLayout, store.activeTabID != nil {
+                        pushEditorOnCompact = true
+                    }
                 }
             }
+            .ignoresSafeArea()
+        }
+        .onChange(of: settings.showHiddenFiles) { _ in
+            store.reloadTree()
         }
         .alert(settings.s(.newFile), isPresented: $showNewFileAlert) {
             TextField(settings.s(.newFilePlaceholder), text: $newItemName)
@@ -226,14 +223,22 @@ struct ContentView: View {
         }
     }
 
+
+    private func presentPicker(_ kind: ActivePicker) {
+        // Delay slightly so iPadOS 15 Menu popover finishes dismissing before presenting sheet.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+            activePicker = kind
+        }
+    }
+
     private var regularRoot: some View {
         iPadWorkspaceView(
             editorController: editorController,
             terminalController: terminalController,
             showFindReplace: $showFindReplace,
             showCommandPalette: $showCommandPalette,
-            onOpenFilePicker: { showFilePicker = true },
-            onOpenFolderPicker: { showFolderPicker = true },
+            onOpenFilePicker: { presentPicker(.file) },
+            onOpenFolderPicker: { presentPicker(.folder) },
             onNewFile: { showNewFileAlert = true },
             onNewFolder: { showNewFolderAlert = true },
             onRenameNode: { node in
@@ -249,8 +254,8 @@ struct ContentView: View {
 
     private var paletteCommands: [PaletteCommand] {
         var list: [PaletteCommand] = [
-            PaletteCommand(title: settings.s(.openFile), icon: "doc") { showFilePicker = true },
-            PaletteCommand(title: settings.s(.openFolder), icon: "folder") { showFolderPicker = true },
+            PaletteCommand(title: settings.s(.openFile), icon: "doc") { presentPicker(.file) },
+            PaletteCommand(title: settings.s(.openFolder), icon: "folder") { presentPicker(.folder) },
             PaletteCommand(title: settings.s(.terminalTitle), icon: "terminal") { showTerminalSheet = true },
             PaletteCommand(title: settings.s(.globalSearchTitle), icon: "text.magnifyingglass") { showGlobalSearch = true },
             PaletteCommand(title: settings.s(.sourceControlTitle), icon: "arrow.triangle.branch") { showSourceControl = true },
@@ -314,7 +319,7 @@ struct ContentView: View {
                 errorMessage: store.lastError?.localized(in: settings.language),
                 gitStatuses: store.gitStatuses,
                 relativePathProvider: { store.relativePath(for: $0) },
-                onNavigateUp: store.rootURL.map { $0.standardizedFileURL.pathComponents.count > 1 } == true ? { store.navigateUp() } : nil,
+                onNavigateUp: store.canNavigateUp ? { store.navigateUp() } : nil,
                 onSelectFile: { url in
                     store.openFile(url)
                     if sizeClass == .compact && !settings.forcePadLayout {
@@ -352,10 +357,10 @@ struct ContentView: View {
                     Image(systemName: "magnifyingglass")
                 }
                 Menu {
-                    Button { showFilePicker = true } label: {
+                    Button { presentPicker(.file) } label: {
                         Label(settings.s(.openFile), systemImage: "doc")
                     }
-                    Button { showFolderPicker = true } label: {
+                    Button { presentPicker(.folder) } label: {
                         Label(settings.s(.openFolder), systemImage: "folder")
                     }
                     if store.rootURL != nil {
@@ -486,5 +491,46 @@ struct ContentView: View {
             .padding(.vertical, 6)
         }
         .background(Color.black.opacity(0.35))
+    }
+}
+
+
+private enum ActivePicker: String, Identifiable {
+    case folder
+    case file
+    var id: String { rawValue }
+}
+
+private struct DocumentPickerView: UIViewControllerRepresentable {
+    let contentTypes: [UTType]
+    let onPick: (URL) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onPick: onPick)
+    }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let controller = UIDocumentPickerViewController(
+            forOpeningContentTypes: contentTypes,
+            asCopy: false
+        )
+        controller.allowsMultipleSelection = false
+        controller.shouldShowFileExtensions = true
+        controller.delegate = context.coordinator
+        return controller
+    }
+
+    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let onPick: (URL) -> Void
+        init(onPick: @escaping (URL) -> Void) {
+            self.onPick = onPick
+        }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            guard let url = urls.first else { return }
+            onPick(url)
+        }
     }
 }

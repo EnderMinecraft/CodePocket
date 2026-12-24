@@ -85,15 +85,22 @@ final class WorkspaceStore: ObservableObject {
         }
     }
 
-    func openFolder(_ url: URL) {
-        if let old = activeScopedURL, old != url {
-            old.stopAccessingSecurityScopedResource()
+    func openFolder(_ url: URL, recordAsRecent: Bool = true) {
+        let target = url.standardizedFileURL
+        if let old = activeScopedURL?.standardizedFileURL, old != target {
+            // Giữ quyền security-scoped nếu chỉ di chuyển sang thư mục con bên trong cùng root.
+            if !target.path.hasPrefix(old.path + "/") {
+                activeScopedURL?.stopAccessingSecurityScopedResource()
+                activeScopedURL = nil
+            }
         }
-        if url.startAccessingSecurityScopedResource() {
+        if activeScopedURL == nil && url.startAccessingSecurityScopedResource() {
             activeScopedURL = url
         }
-        BookmarkManager.save(url)
-        recentWorkspaces = BookmarkManager.loadRecents()
+        if recordAsRecent {
+            BookmarkManager.save(url)
+            recentWorkspaces = BookmarkManager.loadRecents()
+        }
         rootURL = url
         lastError = nil
         reloadTree()
@@ -119,12 +126,34 @@ final class WorkspaceStore: ObservableObject {
         recentWorkspaces = []
     }
 
+    /// Thư mục gốc được phép duyệt (dừng tại Documents của app hoặc thư mục đã chọn qua Files picker).
+    var exposedBoundaryURL: URL? {
+        guard let rootURL else { return nil }
+        let currentPath = rootURL.standardizedFileURL.path
+        if let scoped = activeScopedURL?.standardizedFileURL {
+            if currentPath == scoped.path || currentPath.hasPrefix(scoped.path + "/") {
+                return scoped
+            }
+        }
+        if let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?.standardizedFileURL {
+            if currentPath == docs.path || currentPath.hasPrefix(docs.path + "/") {
+                return docs
+            }
+        }
+        return rootURL.standardizedFileURL
+    }
+
+    var canNavigateUp: Bool {
+        guard let rootURL, let boundary = exposedBoundaryURL else { return false }
+        let currentPath = rootURL.standardizedFileURL.path
+        let boundaryPath = boundary.standardizedFileURL.path
+        return currentPath.hasPrefix(boundaryPath + "/")
+    }
+
     func navigateUp() {
-        guard let rootURL else { return }
-        let standardized = rootURL.standardizedFileURL
-        guard standardized.pathComponents.count > 1 else { return }
-        let parent = standardized.deletingLastPathComponent()
-        openFolder(parent)
+        guard canNavigateUp, let rootURL else { return }
+        let parent = rootURL.standardizedFileURL.deletingLastPathComponent()
+        openFolder(parent, recordAsRecent: false)
     }
 
     func reloadTree() {
@@ -141,13 +170,18 @@ final class WorkspaceStore: ObservableObject {
         }
     }
 
+    var activeGitRepoURL: URL? {
+        guard let rootURL else { return nil }
+        return GitRepository.findRepositoryRoot(startingAt: rootURL)
+    }
+
     func refreshGitStatus() {
-        guard let rootURL else {
+        guard let repoURL = activeGitRepoURL else {
             gitStatuses = [:]
             return
         }
         Task {
-            let repo = GitRepository(localURL: rootURL)
+            let repo = GitRepository(localURL: repoURL)
             let info = await repo.readRepoInfo()
             guard info.isRepository else {
                 await MainActor.run { self.gitStatuses = [:] }
