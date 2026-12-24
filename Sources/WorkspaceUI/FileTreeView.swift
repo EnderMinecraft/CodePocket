@@ -7,6 +7,7 @@ struct FileTreeView: View {
     let errorMessage: String?
     var gitStatuses: [String: FileChangeKind] = [:]
     var relativePathProvider: ((URL) -> String)? = nil
+    var onNavigateUp: (() -> Void)? = nil
     let onSelectFile: (URL) -> Void
     let onRename: (FileNode) -> Void
     let onDelete: (FileNode) -> Void
@@ -24,10 +25,28 @@ struct FileTreeView: View {
         } else if !hasRootFolder {
             Text(settings.s(.emptyNoFolder))
                 .foregroundStyle(.secondary)
-        } else if nodes.isEmpty {
-            Text(settings.s(.emptyFolder))
-                .foregroundStyle(.secondary)
         } else {
+            if let onNavigateUp {
+                Button {
+                    onNavigateUp()
+                } label: {
+                    HStack(spacing: 6) {
+                        Label("..", systemImage: "arrow.turn.left.up")
+                            .font(.compatMono(.body))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text(settings.s(.parentFolderHint))
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            if nodes.isEmpty {
+                Text(settings.s(.emptyFolder))
+                    .foregroundStyle(.secondary)
+            } else {
             OutlineGroup(nodes, children: \.children) { node in
                 row(for: node)
                     .contextMenu {
@@ -55,6 +74,7 @@ struct FileTreeView: View {
                         }
                         .tint(.blue)
                     }
+            }
             }
         }
     }

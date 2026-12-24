@@ -314,6 +314,7 @@ struct ContentView: View {
                 errorMessage: store.lastError?.localized(in: settings.language),
                 gitStatuses: store.gitStatuses,
                 relativePathProvider: { store.relativePath(for: $0) },
+                onNavigateUp: store.rootURL.map { $0.standardizedFileURL.pathComponents.count > 1 } == true ? { store.navigateUp() } : nil,
                 onSelectFile: { url in
                     store.openFile(url)
                     if sizeClass == .compact && !settings.forcePadLayout {

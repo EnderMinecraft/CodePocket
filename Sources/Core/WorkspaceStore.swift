@@ -119,6 +119,14 @@ final class WorkspaceStore: ObservableObject {
         recentWorkspaces = []
     }
 
+    func navigateUp() {
+        guard let rootURL else { return }
+        let standardized = rootURL.standardizedFileURL
+        guard standardized.pathComponents.count > 1 else { return }
+        let parent = standardized.deletingLastPathComponent()
+        openFolder(parent)
+    }
+
     func reloadTree() {
         guard let rootURL else {
             tree = []
@@ -158,10 +166,12 @@ final class WorkspaceStore: ObservableObject {
 
     private func loadChildren(of folder: URL) throws -> [FileNode] {
         let fm = FileManager.default
+        let showHidden = UserDefaults.standard.bool(forKey: "showHiddenFiles")
+        let options: FileManager.DirectoryEnumerationOptions = showHidden ? [] : [.skipsHiddenFiles]
         let items = try fm.contentsOfDirectory(
             at: folder,
             includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles]
+            options: options
         )
 
         return items.map { url in

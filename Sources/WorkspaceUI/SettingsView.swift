@@ -32,6 +32,7 @@ struct SettingsView: View {
                     }
                 }
                 Toggle(settings.s(.forcePadLayout), isOn: $settings.forcePadLayout)
+                Toggle(settings.s(.showHiddenFiles), isOn: $settings.showHiddenFiles)
             }
 
             Section(settings.s(.sectionEditor)) {

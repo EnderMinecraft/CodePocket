@@ -29,6 +29,9 @@ final class AppSettings: ObservableObject {
     @AppStorage("forcePadLayout") var forcePadLayout: Bool = false {
         willSet { objectWillChange.send() }
     }
+    @AppStorage("showHiddenFiles") var showHiddenFiles: Bool = false {
+        willSet { objectWillChange.send() }
+    }
 
     var language: AppLanguage {
         get { AppLanguage(rawValue: languageRaw) ?? .system }

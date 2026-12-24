@@ -46,7 +46,7 @@ enum L10nKey: CaseIterable {
     case commandPaletteTitle, commandPalettePlaceholder, commandsSection, filesSection
 
     // Settings
-    case settingsTitle, sectionGeneral, language, forcePadLayout
+    case settingsTitle, sectionGeneral, language, forcePadLayout, showHiddenFiles, parentFolderHint
     case sectionEditor, theme, fontSize, lineNumbers, invisibleCharacters, quickActionBar, tabWidth, spacesForTab
     case sectionExtensions, soonBadge, extTerminal, extThemes
     case sectionAbout, version
@@ -147,6 +147,8 @@ enum L10n {
         case .sectionGeneral: return "Chung"
         case .language: return "Ngôn ngữ"
         case .forcePadLayout: return "Ép giao diện iPadOS"
+        case .showHiddenFiles: return "Hiện file ẩn (dotfiles)"
+        case .parentFolderHint: return "Thư mục cha"
         case .sectionEditor: return "Trình soạn thảo"
         case .theme: return "Giao diện (Theme)"
         case .fontSize: return "Cỡ chữ"
@@ -293,6 +295,8 @@ enum L10n {
         case .sectionGeneral: return "General"
         case .language: return "Language"
         case .forcePadLayout: return "Force iPadOS Layout"
+        case .showHiddenFiles: return "Show Hidden Files (dotfiles)"
+        case .parentFolderHint: return "Parent folder"
         case .sectionEditor: return "Editor"
         case .theme: return "Theme"
         case .fontSize: return "Font Size"
