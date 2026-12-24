@@ -10,6 +10,10 @@ final class EditorController: ObservableObject {
     @Published var cursorLine: Int = 1
     @Published var cursorColumn: Int = 1
     private var matches: [NSRange] = []
+    private var lastQuery: String = ""
+    private var lastCaseSensitive: Bool = false
+    private var lastUseRegex: Bool = false
+    private var lastTextViewID: ObjectIdentifier?
 
     func insert(_ text: String) {
         textView?.insertText(text)
@@ -52,11 +56,19 @@ final class EditorController: ObservableObject {
         textView?.resignFirstResponder()
     }
 
+    func clearSearchMatches() {
+        matches = []
+        matchCount = 0
+        currentMatchIndex = 0
+    }
+
     func updateSearch(query: String, caseSensitive: Bool, useRegex: Bool) {
+        lastQuery = query
+        lastCaseSensitive = caseSensitive
+        lastUseRegex = useRegex
+        lastTextViewID = textView.map { ObjectIdentifier($0) }
         guard let textView, !query.isEmpty else {
-            matches = []
-            matchCount = 0
-            currentMatchIndex = 0
+            clearSearchMatches()
             return
         }
         let source = textView.text as NSString
@@ -100,14 +112,48 @@ final class EditorController: ObservableObject {
     }
 
     func replaceCurrent(with replacement: String, onTextChanged: (String) -> Void) {
-        guard let textView, !matches.isEmpty, currentMatchIndex >= 1, currentMatchIndex <= matches.count else { return }
+        guard let textView, !lastQuery.isEmpty else { return }
+        // Recompute if tab/textView switched or match cache is empty.
+        if lastTextViewID != ObjectIdentifier(textView) || matches.isEmpty {
+            updateSearch(query: lastQuery, caseSensitive: lastCaseSensitive, useRegex: lastUseRegex)
+        }
+        guard !matches.isEmpty, currentMatchIndex >= 1, currentMatchIndex <= matches.count else { return }
         let range = matches[currentMatchIndex - 1]
-        let mutable = NSMutableString(string: textView.text)
-        guard NSMaxRange(range) <= mutable.length else { return }
-        mutable.replaceCharacters(in: range, with: replacement)
-        let updated = mutable as String
-        textView.text = updated
-        onTextChanged(updated)
+        let source = textView.text as NSString
+        guard NSMaxRange(range) <= source.length else {
+            updateSearch(query: lastQuery, caseSensitive: lastCaseSensitive, useRegex: lastUseRegex)
+            return
+        }
+        // Verify slice still matches lastQuery before mutating text.
+        let slice = source.substring(with: range)
+        let stillMatches: Bool
+        if lastUseRegex {
+            let options: NSRegularExpression.Options = lastCaseSensitive ? [] : [.caseInsensitive]
+            if let regex = try? NSRegularExpression(pattern: lastQuery, options: options) {
+                let m = regex.firstMatch(in: slice, range: NSRange(location: 0, length: (slice as NSString).length))
+                stillMatches = m?.range == NSRange(location: 0, length: (slice as NSString).length)
+            } else {
+                stillMatches = false
+            }
+        } else {
+            let cmp: String.CompareOptions = lastCaseSensitive ? [] : [.caseInsensitive]
+            stillMatches = slice.compare(lastQuery, options: cmp) == .orderedSame
+        }
+        guard stillMatches else {
+            updateSearch(query: lastQuery, caseSensitive: lastCaseSensitive, useRegex: lastUseRegex)
+            return
+        }
+        if let start = textView.position(from: textView.beginningOfDocument, offset: range.location),
+           let end = textView.position(from: start, offset: range.length),
+           let textRange = textView.textRange(from: start, to: end) {
+            textView.replace(textRange, withText: replacement)
+        } else {
+            let mutable = NSMutableString(string: textView.text)
+            mutable.replaceCharacters(in: range, with: replacement)
+            textView.text = mutable as String
+        }
+        onTextChanged(textView.text)
+        updateSearch(query: lastQuery, caseSensitive: lastCaseSensitive, useRegex: lastUseRegex)
     }
 
     func replaceAll(query: String, with replacement: String, caseSensitive: Bool, useRegex: Bool, onTextChanged: (String) -> Void) {
@@ -168,6 +214,9 @@ struct RunestoneEditorView: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: TextView, context: Context) {
+        if controller.textView !== uiView {
+            controller.clearSearchMatches()
+        }
         controller.textView = uiView
         applySettings(to: uiView)
         if uiView.text != text {
@@ -205,6 +254,7 @@ struct RunestoneEditorView: UIViewRepresentable {
         func textViewDidChange(_ textView: TextView) {
             parent.text = textView.text
             parent.controller.updateCursorPosition(from: textView)
+            parent.controller.clearSearchMatches()
         }
 
         func textViewDidChangeSelection(_ textView: TextView) {

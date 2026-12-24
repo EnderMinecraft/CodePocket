@@ -405,19 +405,57 @@ final class WorkspaceStore: ObservableObject {
         }
     }
 
-    func closeOtherTabs(keeping keepID: URL) {
-        let toRemove = tabs.map(\.id).filter { $0 != keepID }
+    func closeOtherTabs(keeping keepID: URL, includeDirty: Bool = false) {
+        let toRemove = tabs.filter { $0.id != keepID && (includeDirty || !$0.isDirty) }.map(\.id)
         for id in toRemove {
             closeTab(id)
         }
         activeTabID = keepID
     }
 
-    func closeAllTabs() {
-        let toRemove = tabs.map(\.id)
+    func closeAllTabs(includeDirty: Bool = false) {
+        let toRemove = tabs.filter { includeDirty || !$0.isDirty }.map(\.id)
         for id in toRemove {
             closeTab(id)
         }
+    }
+
+    // MARK: - Unsaved Draft Autosave / Recovery (ED-02)
+
+    private var draftsDirectoryURL: URL? {
+        guard let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+            return nil
+        }
+        let dir = appSupport.appendingPathComponent("Drafts", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private func draftFileURL(for fileURL: URL) -> URL? {
+        guard let dir = draftsDirectoryURL else { return nil }
+        let safeKey = Data(fileURL.standardizedFileURL.path.utf8).base64EncodedString()
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "+", with: "-")
+        return dir.appendingPathComponent("\(safeKey).draft")
+    }
+
+    func saveDirtyDrafts() {
+        for tab in tabs where tab.isDirty {
+            guard case .text(let content) = tab.kind,
+                  let draftURL = draftFileURL(for: tab.url) else { continue }
+            try? content.write(to: draftURL, atomically: true, encoding: .utf8)
+        }
+    }
+
+    func clearDraft(for fileURL: URL) {
+        guard let draftURL = draftFileURL(for: fileURL) else { return }
+        try? FileManager.default.removeItem(at: draftURL)
+    }
+
+    func restoreDraftIfPresent(for fileURL: URL) -> String? {
+        guard let draftURL = draftFileURL(for: fileURL),
+              FileManager.default.fileExists(atPath: draftURL.path) else { return nil }
+        return try? String(contentsOf: draftURL, encoding: .utf8)
     }
 
     func moveTab(id: URL, offset: Int) {

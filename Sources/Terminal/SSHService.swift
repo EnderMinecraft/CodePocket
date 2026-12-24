@@ -149,7 +149,15 @@ actor SSHService {
             var buffer = try await sftp.withFile(filePath: path, flags: .read) { file in
                 try await file.readAll()
             }
-            return buffer.readString(length: buffer.readableBytes) ?? ""
+            let bytes = buffer.readBytes(length: buffer.readableBytes) ?? []
+            guard let text = String(bytes: bytes, encoding: .utf8) else {
+                throw NSError(
+                    domain: "NotVSCode.SFTP",
+                    code: 2,
+                    userInfo: [NSLocalizedDescriptionKey: "File is not valid UTF-8. Binary files cannot be edited safely."]
+                )
+            }
+            return text
         }
     }
 
@@ -158,10 +166,23 @@ actor SSHService {
             throw NSError(domain: "NotVSCode.SFTP", code: 1, userInfo: [NSLocalizedDescriptionKey: "No active SSH connection."])
         }
         try await client.withSFTP { sftp in
-            try await sftp.withFile(filePath: path, flags: [.write, .create, .truncate]) { file in
-                var buffer = ByteBufferAllocator().buffer(capacity: content.utf8.count)
-                buffer.writeString(content)
-                try await file.write(buffer)
+            let originalAttrs = try? await sftp.getAttributes(at: path)
+            let tmpPath = "\(path).notvscode.tmp.\(UUID().uuidString.prefix(8))"
+            do {
+                try await sftp.withFile(
+                    filePath: tmpPath,
+                    flags: [.write, .create, .truncate],
+                    attributes: SFTPFileAttributes(permissions: originalAttrs?.permissions)
+                ) { file in
+                    var buffer = ByteBufferAllocator().buffer(capacity: content.utf8.count)
+                    buffer.writeString(content)
+                    try await file.write(buffer)
+                }
+                try await sftp.rename(at: tmpPath, to: path)
+            } catch {
+                // Clean up temp file if anything failed; keep original untouched when possible.
+                try? await sftp.remove(at: tmpPath)
+                throw error
             }
         }
     }

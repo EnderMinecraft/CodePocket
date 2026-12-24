@@ -190,15 +190,47 @@ final class TerminalSessionController: ObservableObject {
             writeLocal("Created directory \(arg)\r\n")
         case "rm":
             guard let root = workspaceStore?.rootURL, !arg.isEmpty else {
-                writeLocal("Usage: rm <name>\r\n")
+                writeLocal("Usage: rm [-r] <name>\r\n")
                 return
             }
-            let target = root.appendingPathComponent(arg)
+            var recursive = false
+            let parts = arg.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
+            var targets: [String] = []
+            for p in parts {
+                if p == "-r" || p == "-R" || p == "-rf" || p == "-fr" {
+                    recursive = true
+                } else {
+                    targets.append(p)
+                }
+            }
+            guard let relName = targets.first, targets.count == 1 else {
+                writeLocal("Usage: rm [-r] <name>\r\n")
+                return
+            }
+            if relName == "." || relName == ".." || relName == "/" {
+                writeLocal("rm: refusing to remove '\(relName)'\r\n")
+                return
+            }
+            let rootResolved = root.standardizedFileURL.resolvingSymlinksInPath().path
+            let target = root.appendingPathComponent(relName).standardizedFileURL.resolvingSymlinksInPath()
+            guard target.path.hasPrefix(rootResolved + "/") else {
+                writeLocal("rm: refusing to remove path outside or equal to workspace root\r\n")
+                return
+            }
+            var isDir: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: target.path, isDirectory: &isDir) else {
+                writeLocal("rm: \(relName): No such file or directory\r\n")
+                return
+            }
+            if isDir.boolValue && !recursive {
+                writeLocal("rm: \(relName): is a directory (use rm -r)\r\n")
+                return
+            }
             do {
                 try FileManager.default.removeItem(at: target)
                 workspaceStore?.reloadTree()
                 workspaceStore?.refreshGitStatus()
-                writeLocal("Removed \(arg)\r\n")
+                writeLocal("Removed \(relName)\r\n")
             } catch {
                 writeLocal("rm: \(error.localizedDescription)\r\n")
             }
