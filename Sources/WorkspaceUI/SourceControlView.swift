@@ -43,7 +43,8 @@ struct SourceControlView: View {
 
     private var formContent: some View {
         Form {
-            if let rootURL = store.rootURL {
+            if let rawRoot = store.rootURL {
+                let rootURL = GitRepository.findRepositoryRoot(startingAt: rawRoot) ?? rawRoot
                 Section(rootURL.lastPathComponent) {
                     if info.isRepository {
                         CompatLabeledRow(settings.s(.gitBranch)) {
@@ -258,6 +259,9 @@ struct SourceControlView: View {
                     }
                 }
                 .disabled(isWorking || cloneURLString.trimmingCharacters(in: .whitespaces).isEmpty)
+                Text("→ \(store.rootURL?.lastPathComponent ?? "Documents")/")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
             }
 
             Section(settings.s(.gitTokenSection)) {
@@ -336,10 +340,15 @@ struct SourceControlView: View {
             ? (defaultName.isEmpty ? "repo" : defaultName)
             : cloneFolderName.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        guard let docsURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
+        let parentURL: URL
+        if let activeRoot = store.rootURL {
+            parentURL = activeRoot
+        } else if let docsURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
+            parentURL = docsURL
+        } else {
             return
         }
-        let targetURL = docsURL.appendingPathComponent(folderName, isDirectory: true)
+        let targetURL = parentURL.appendingPathComponent(folderName, isDirectory: true)
         isWorking = true
         defer { isWorking = false }
         do {

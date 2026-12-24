@@ -6,7 +6,28 @@ actor GitRepository {
     let localURL: URL
 
     init(localURL: URL) {
-        self.localURL = localURL
+        self.localURL = Self.findRepositoryRoot(startingAt: localURL) ?? localURL
+    }
+
+    /// Tìm thư mục gốc Git repo gần nhất (đi ngược lên cha nếu đang ở subfolder).
+    static func findRepositoryRoot(startingAt url: URL) -> URL? {
+        var current = url.standardizedFileURL
+        let fm = FileManager.default
+        while true {
+            let dotGit = current.appendingPathComponent(".git")
+            if fm.fileExists(atPath: dotGit.path) {
+                return current
+            }
+            if current.pathComponents.count <= 1 {
+                break
+            }
+            let parent = current.deletingLastPathComponent()
+            if parent.path == current.path {
+                break
+            }
+            current = parent
+        }
+        return nil
     }
 
 
@@ -26,9 +47,23 @@ actor GitRepository {
 
     /// Đọc thật .git/HEAD, .git/config và danh sách branch cục bộ bằng pure Swift.
     func readRepoInfo() -> GitRepoInfo {
-        let gitDir = localURL.appendingPathComponent(".git", isDirectory: true)
-        guard FileManager.default.fileExists(atPath: gitDir.path) else {
+        let dotGitURL = localURL.appendingPathComponent(".git")
+        guard FileManager.default.fileExists(atPath: dotGitURL.path) else {
             return GitRepoInfo(isRepository: false, branch: "-", remoteURL: nil, branches: [])
+        }
+        var isDir: ObjCBool = false
+        let gitDir: URL
+        if FileManager.default.fileExists(atPath: dotGitURL.path, isDirectory: &isDir), !isDir.boolValue,
+           let raw = try? String(contentsOf: dotGitURL, encoding: .utf8),
+           raw.hasPrefix("gitdir:") {
+            let target = raw.dropFirst("gitdir:".count).trimmingCharacters(in: .whitespacesAndNewlines)
+            if target.hasPrefix("/") {
+                gitDir = URL(fileURLWithPath: target, isDirectory: true)
+            } else {
+                gitDir = localURL.appendingPathComponent(target, isDirectory: true).standardizedFileURL
+            }
+        } else {
+            gitDir = dotGitURL
         }
 
         let headURL = gitDir.appendingPathComponent("HEAD")
