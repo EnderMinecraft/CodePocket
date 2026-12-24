@@ -10,6 +10,8 @@ struct SourceControlView: View {
     @State private var statuses: [FileStatus] = []
     @State private var commits: [CommitNode] = []
     @State private var commitMessage = ""
+    @AppStorage("gitAuthorName") private var authorName = ""
+    @AppStorage("gitAuthorEmail") private var authorEmail = ""
     @State private var host = "github.com"
     @State private var token = ""
     @State private var tokenSavedNotice = false
@@ -159,13 +161,36 @@ struct SourceControlView: View {
                         }
                     }
 
+                    let stagedItems = statuses.filter { $0.isStaged }
+                    let unstagedItems = statuses.filter { !$0.isStaged }
+                    if !stagedItems.isEmpty {
+                        Section(settings.s(.gitStagedSection)) {
+                            ForEach(stagedItems) { item in
+                                NavigationLink {
+                                    DiffView(repoURL: rootURL, filePath: item.path)
+                                        .environmentObject(settings)
+                                } label: {
+                                    HStack(spacing: 8) {
+                                        Text(item.kind.badge)
+                                            .font(.compatMono(.caption2).bold())
+                                            .foregroundStyle(badgeColor(for: item.kind))
+                                            .frame(width: 18)
+                                        Text(item.path)
+                                            .font(.compatMono(.footnote))
+                                            .lineLimit(1)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     Section(settings.s(.gitChangesSection)) {
-                        if statuses.isEmpty {
+                        if unstagedItems.isEmpty {
                             Text(settings.s(.gitNoChanges))
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                         } else {
-                            ForEach(statuses) { item in
+                            ForEach(unstagedItems) { item in
                                 HStack(spacing: 8) {
                                     NavigationLink {
                                         DiffView(repoURL: rootURL, filePath: item.path)
@@ -187,7 +212,7 @@ struct SourceControlView: View {
                                         Button {
                                             Task {
                                                 do {
-                                                    try await GitRepository(localURL: rootURL).stage(path: item.path)
+                                                    try await GitRepository(localURL: rootURL).stage(path: item.path, isDeleted: item.kind == .deleted)
                                                     await reloadGit(rootURL: rootURL)
                                                 } catch {
                                                     errorMessage = GitRepository.formatError(error)
@@ -262,6 +287,20 @@ struct SourceControlView: View {
                 Text("→ \(store.rootURL?.lastPathComponent ?? "Documents")/")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
+            }
+
+            Section(settings.s(.gitIdentitySection)) {
+                TextField(settings.s(.gitAuthorNamePlaceholder), text: $authorName)
+                    .autocorrectionDisabled()
+                TextField(settings.s(.gitAuthorEmailPlaceholder), text: $authorEmail)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.emailAddress)
+                if authorName.trimmingCharacters(in: .whitespaces).isEmpty || authorEmail.trimmingCharacters(in: .whitespaces).isEmpty {
+                    Text(settings.s(.gitIdentityHint))
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
             }
 
             Section(settings.s(.gitTokenSection)) {

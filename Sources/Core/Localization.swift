@@ -54,7 +54,7 @@ enum L10nKey: CaseIterable {
     // Git / Source Control
     case sourceControlTitle, gitNotARepo, gitBranch, gitRemote, gitTokenSection, gitHostPlaceholder
     case gitTokenPlaceholder, gitSaveToken, gitTokenSaved, gitCommitSection, gitCommitMessagePlaceholder
-    case gitCommit, gitChangesSection, gitNoChanges, gitDiffTitle, gitNoDiff
+    case gitCommit, gitChangesSection, gitNoChanges, gitDiffTitle, gitNoDiff, gitStagedSection, gitIdentitySection, gitAuthorNamePlaceholder, gitAuthorEmailPlaceholder, gitIdentityHint
     case gitRefresh, gitStage, gitStageAll, gitHistorySection, gitNoCommits, gitBranchesSection
     case gitCloneSection, gitCloneURLPlaceholder, gitCloneFolderPlaceholder, gitClone, gitInvalidURL
     case gitPush, gitFetch, gitPushDone, gitFetchDone
@@ -177,6 +177,11 @@ enum L10n {
         case .gitCommitMessagePlaceholder: return "Nhập nội dung commit..."
         case .gitCommit: return "Commit"
         case .gitChangesSection: return "Thay đổi"
+        case .gitStagedSection: return "Đã stage"
+        case .gitIdentitySection: return "Danh tính Git"
+        case .gitAuthorNamePlaceholder: return "Tên tác giả (user.name)"
+        case .gitAuthorEmailPlaceholder: return "Email (user.email)"
+        case .gitIdentityHint: return "Cần nhập tên và email để commit."
         case .gitNoChanges: return "Working tree sạch hoặc chưa có thay đổi."
         case .gitDiffTitle: return "Diff"
         case .gitNoDiff: return "Chưa có dữ liệu diff."
@@ -325,6 +330,11 @@ enum L10n {
         case .gitCommitMessagePlaceholder: return "Commit message..."
         case .gitCommit: return "Commit"
         case .gitChangesSection: return "Changes"
+        case .gitStagedSection: return "Staged"
+        case .gitIdentitySection: return "Git Identity"
+        case .gitAuthorNamePlaceholder: return "Author name (user.name)"
+        case .gitAuthorEmailPlaceholder: return "Email (user.email)"
+        case .gitIdentityHint: return "Name and email are required to commit."
         case .gitNoChanges: return "Working tree is clean or no changes detected."
         case .gitDiffTitle: return "Diff"
         case .gitNoDiff: return "No diff data."

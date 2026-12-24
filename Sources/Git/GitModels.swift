@@ -17,7 +17,7 @@ enum FileChangeKind: String, Codable {
 }
 
 struct FileStatus: Identifiable, Hashable {
-    var id: String { path }
+    var id: String { "\(isStaged ? "S" : "W"):\(path)" }
     let path: String
     let kind: FileChangeKind
     var isStaged: Bool
