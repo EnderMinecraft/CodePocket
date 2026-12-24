@@ -9,6 +9,16 @@ actor GitRepository {
         self.localURL = localURL
     }
 
+
+    /// Định dạng lỗi SwiftGitXError kèm thông điệp libgit2 thật thay vì "error 1".
+    static func formatError(_ error: Error) -> String {
+        if let gitError = error as? SwiftGitXError {
+            let op = gitError.operation?.rawValue ?? "git"
+            return "[\(op)] \(gitError.message) (code: \(gitError.code.rawValue), \(gitError.category))"
+        }
+        return error.localizedDescription
+    }
+
     /// Clone một remote repository bằng SwiftGitX 0.4.0.
     static func cloneRepository(from remoteURL: URL, to destinationURL: URL) async throws {
         _ = try await Repository.clone(from: remoteURL, to: destinationURL)

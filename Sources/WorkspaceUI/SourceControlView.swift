@@ -66,7 +66,7 @@ struct SourceControlView: View {
                                                 try await GitRepository(localURL: rootURL).switchBranch(to: branch)
                                                 await reloadGit(rootURL: rootURL)
                                             } catch {
-                                                errorMessage = error.localizedDescription
+                                                errorMessage = GitRepository.formatError(error)
                                             }
                                         }
                                     } label: {
@@ -129,7 +129,7 @@ struct SourceControlView: View {
                                         try await GitRepository(localURL: rootURL).stageAll()
                                         await reloadGit(rootURL: rootURL)
                                     } catch {
-                                        errorMessage = error.localizedDescription
+                                        errorMessage = GitRepository.formatError(error)
                                     }
                                 }
                             }
@@ -149,7 +149,7 @@ struct SourceControlView: View {
                                         commitMessage = ""
                                         await reloadGit(rootURL: rootURL)
                                     } catch {
-                                        errorMessage = error.localizedDescription
+                                        errorMessage = GitRepository.formatError(error)
                                     }
                                 }
                             }
@@ -189,7 +189,7 @@ struct SourceControlView: View {
                                                     try await GitRepository(localURL: rootURL).stage(path: item.path)
                                                     await reloadGit(rootURL: rootURL)
                                                 } catch {
-                                                    errorMessage = error.localizedDescription
+                                                    errorMessage = GitRepository.formatError(error)
                                                 }
                                             }
                                         } label: {
@@ -270,7 +270,7 @@ struct SourceControlView: View {
                         try auth.saveToken(token, for: host)
                         tokenSavedNotice = true
                     } catch {
-                        errorMessage = error.localizedDescription
+                        errorMessage = GitRepository.formatError(error)
                     }
                 }
                 .disabled(token.isEmpty || host.isEmpty)
@@ -320,7 +320,7 @@ struct SourceControlView: View {
             }
             await reloadGit(rootURL: rootURL)
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = GitRepository.formatError(error)
         }
     }
 
@@ -349,7 +349,7 @@ struct SourceControlView: View {
             store.openFolder(targetURL)
             await reloadGit(rootURL: targetURL)
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = GitRepository.formatError(error)
         }
     }
 
