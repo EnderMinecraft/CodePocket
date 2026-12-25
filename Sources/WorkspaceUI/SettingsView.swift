@@ -10,6 +10,7 @@ struct SettingsView: View {
             formContent
                 .navigationTitle(settings.s(.settingsTitle))
                 .navigationBarTitleDisplayMode(.inline)
+                .compatNavigationContainer()
         } else {
             formContent
                 .navigationTitle(settings.s(.settingsTitle))
@@ -31,6 +32,7 @@ struct SettingsView: View {
                         Text(lang.displayName(in: settings.language)).tag(lang.rawValue)
                     }
                 }
+                .pickerStyle(.menu)
                 Toggle(settings.s(.forcePadLayout), isOn: $settings.forcePadLayout)
                 Toggle(settings.s(.showHiddenFiles), isOn: $settings.showHiddenFiles)
             }
@@ -41,6 +43,7 @@ struct SettingsView: View {
                         Text(theme.displayName).tag(theme.rawValue)
                     }
                 }
+                .pickerStyle(.menu)
 
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
@@ -61,6 +64,7 @@ struct SettingsView: View {
                     Text("2").tag(2)
                     Text("4").tag(4)
                 }
+                .pickerStyle(.menu)
                 Toggle(settings.s(.spacesForTab), isOn: $settings.useSpacesForTabs)
             }
 

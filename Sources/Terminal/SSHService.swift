@@ -97,6 +97,11 @@ actor SSHService {
         }
     }
 
+    func resize(cols: Int, rows: Int) async {
+        guard cols > 0, rows > 0, let writer = stdinWriter else { return }
+        try? await writer.changeSize(cols: cols, rows: rows, pixelWidth: 0, pixelHeight: 0)
+    }
+
     func send(_ bytes: [UInt8]) async {
         guard let writer = stdinWriter, !bytes.isEmpty else { return }
         var buffer = ByteBufferAllocator().buffer(capacity: bytes.count)

@@ -30,6 +30,7 @@ struct SourceControlView: View {
             formContent
                 .navigationTitle(settings.s(.sourceControlTitle))
                 .navigationBarTitleDisplayMode(.inline)
+                .compatNavigationContainer()
         } else {
             formContent
                 .navigationTitle(settings.s(.sourceControlTitle))
@@ -67,6 +68,8 @@ struct SourceControlView: View {
                                         Task {
                                             do {
                                                 try await GitRepository(localURL: rootURL).switchBranch(to: branch)
+                                                store.reloadTree()
+                                                store.reloadCleanTabs()
                                                 await reloadGit(rootURL: rootURL)
                                             } catch {
                                                 errorMessage = GitRepository.formatError(error)

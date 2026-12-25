@@ -14,8 +14,12 @@ struct SFTPBrowserView: View {
 
     @State private var editingFile: SFTPFileEntry?
     @State private var editingText = ""
+    @State private var originalContent = ""
+    @State private var showDiscardConfirm = false
     @State private var isSaving = false
     @State private var savedNotice = false
+
+    private var isEditorDirty: Bool { editingFile != nil && editingText != originalContent }
 
     var body: some View {
         Group {
@@ -26,6 +30,16 @@ struct SFTPBrowserView: View {
             }
         }
         .compatNavigationContainer()
+        .interactiveDismissDisabled(isEditorDirty)
+        .confirmationDialog(settings.s(.discardChanges), isPresented: $showDiscardConfirm, titleVisibility: .visible) {
+            Button(settings.s(.discardChanges), role: .destructive) {
+                editingFile = nil
+                originalContent = ""
+                editingText = ""
+                savedNotice = false
+            }
+            Button(settings.s(.cancel), role: .cancel) {}
+        }
         .alert(
             settings.s(.notice),
             isPresented: Binding(
@@ -129,8 +143,12 @@ struct SFTPBrowserView: View {
         .toolbar {
             ToolbarItem(placement: .compatLeading) {
                 Button(settings.s(.sftpBack)) {
-                    editingFile = nil
-                    savedNotice = false
+                    if isEditorDirty {
+                        showDiscardConfirm = true
+                    } else {
+                        editingFile = nil
+                        savedNotice = false
+                    }
                 }
             }
             ToolbarItem(placement: .compatTrailing) {
@@ -160,7 +178,9 @@ struct SFTPBrowserView: View {
         isLoading = true
         defer { isLoading = false }
         do {
-            editingText = try await sshService.readRemoteFile(at: entry.path)
+            let content = try await sshService.readRemoteFile(at: entry.path)
+            editingText = content
+            originalContent = content
             savedNotice = false
             editingFile = entry
         } catch {
@@ -175,6 +195,7 @@ struct SFTPBrowserView: View {
         defer { isSaving = false }
         do {
             try await sshService.writeRemoteFile(at: entry.path, content: editingText)
+            originalContent = editingText
             savedNotice = true
         } catch {
             errorMessage = error.localizedDescription

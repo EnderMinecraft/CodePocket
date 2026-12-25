@@ -15,6 +15,7 @@ final class TerminalSessionController: ObservableObject {
 
     let sshService = SSHService()
     private var localLineBuffer = ""
+    private var inEscapeSequence = false
     private var didPrintWelcome = false
 
     func attach(_ view: TerminalView, workspaceStore: WorkspaceStore) {
@@ -99,8 +100,23 @@ final class TerminalSessionController: ObservableObject {
             return
         }
 
-        // Built-in lightweight local command loop over WorkspaceStore.
-        for byte in data {
+        // Built-in lightweight local command loop over WorkspaceStore (TERM-02: UTF-8 + ignore ESC).
+        let bytes = Array(data)
+        var i = 0
+        while i < bytes.count {
+            let byte = bytes[i]
+            if inEscapeSequence {
+                if (0x40...0x7E).contains(byte) {
+                    inEscapeSequence = false
+                }
+                i += 1
+                continue
+            }
+            if byte == 0x1B {
+                inEscapeSequence = true
+                i += 1
+                continue
+            }
             if byte == 0x0D || byte == 0x0A {
                 writeLocal("\r\n")
                 let cmd = localLineBuffer
@@ -109,19 +125,37 @@ final class TerminalSessionController: ObservableObject {
                 if case .local = state {
                     printPrompt()
                 }
+                i += 1
             } else if byte == 0x7F || byte == 0x08 {
                 if !localLineBuffer.isEmpty {
                     localLineBuffer.removeLast()
                     writeLocal("\u{08} \u{08}")
                 }
+                i += 1
             } else if byte == 0x03 {
                 localLineBuffer = ""
                 writeLocal("^C\r\n")
                 printPrompt()
+                i += 1
+            } else if byte >= 0x80 {
+                var seqLen = 1
+                if (byte & 0xE0) == 0xC0 { seqLen = 2 }
+                else if (byte & 0xF0) == 0xE0 { seqLen = 3 }
+                else if (byte & 0xF8) == 0xF0 { seqLen = 4 }
+                let end = min(i + seqLen, bytes.count)
+                let slice = Array(bytes[i..<end])
+                if let text = String(bytes: slice, encoding: .utf8) {
+                    localLineBuffer.append(text)
+                    writeLocal(text)
+                }
+                i = end
             } else if let scalar = UnicodeScalar(Int(byte)), byte >= 0x20 {
                 let ch = String(scalar)
                 localLineBuffer.append(ch)
                 writeLocal(ch)
+                i += 1
+            } else {
+                i += 1
             }
         }
     }
@@ -180,14 +214,22 @@ final class TerminalSessionController: ObservableObject {
                 return
             }
             workspaceStore?.createNewFile(named: arg)
-            writeLocal("Created \(arg)\r\n")
+            if let err = workspaceStore?.lastError {
+                writeLocal("touch: \(err.localized(in: .english))\r\n")
+            } else {
+                writeLocal("Created \(arg)\r\n")
+            }
         case "mkdir":
             guard !arg.isEmpty else {
                 writeLocal("Usage: mkdir <folder>\r\n")
                 return
             }
             workspaceStore?.createNewFolder(named: arg)
-            writeLocal("Created directory \(arg)\r\n")
+            if let err = workspaceStore?.lastError {
+                writeLocal("mkdir: \(err.localized(in: .english))\r\n")
+            } else {
+                writeLocal("Created directory \(arg)\r\n")
+            }
         case "rm":
             guard let root = workspaceStore?.rootURL, !arg.isEmpty else {
                 writeLocal("Usage: rm [-r] <name>\r\n")
@@ -280,6 +322,9 @@ struct SwiftTermView: UIViewRepresentable {
             Task { @MainActor in
                 controller.cols = newCols
                 controller.rows = newRows
+                if case .connected = controller.state {
+                    await controller.sshService.resize(cols: newCols, rows: newRows)
+                }
             }
         }
 

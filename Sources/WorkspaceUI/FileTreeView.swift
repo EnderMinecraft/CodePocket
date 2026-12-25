@@ -1,7 +1,9 @@
 import SwiftUI
+import UIKit
 
 struct FileTreeView: View {
     @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var store: WorkspaceStore
     let nodes: [FileNode]
     let hasRootFolder: Bool
     let errorMessage: String?
@@ -11,6 +13,10 @@ struct FileTreeView: View {
     let onSelectFile: (URL) -> Void
     let onRename: (FileNode) -> Void
     let onDelete: (FileNode) -> Void
+
+    @State private var inlineRenameID: URL?
+    @State private var inlineRenameText: String = ""
+    @FocusState private var renameFieldFocused: Bool
 
     var body: some View {
         if let errorMessage {
@@ -47,41 +53,126 @@ struct FileTreeView: View {
                 Text(settings.s(.emptyFolder))
                     .foregroundStyle(.secondary)
             } else {
-            OutlineGroup(nodes, children: \.children) { node in
-                row(for: node)
-                    .contextMenu {
-                        Button {
-                            onRename(node)
-                        } label: {
-                            Label(settings.s(.rename), systemImage: "pencil")
+                OutlineGroup(nodes, children: \.children) { node in
+                    row(for: node)
+                        .contextMenu {
+                            if node.isDirectory {
+                                Button {
+                                    store.openFolder(node.url)
+                                } label: {
+                                    Label(settings.s(.openAsWorkspace), systemImage: "folder.badge.gearshape")
+                                }
+                                Divider()
+                            }
+                            Button {
+                                beginInlineRename(for: node)
+                            } label: {
+                                Label(settings.s(.rename), systemImage: "pencil")
+                            }
+                            Button {
+                                store.copyNode(node)
+                            } label: {
+                                Label(settings.s(.copyItem), systemImage: "doc.on.doc")
+                            }
+                            if store.clipboardURL != nil {
+                                Button {
+                                    store.pasteInto(node)
+                                } label: {
+                                    Label(settings.s(.pasteItem), systemImage: "doc.on.clipboard")
+                                }
+                            }
+                            Button {
+                                store.duplicateNode(node)
+                            } label: {
+                                Label(settings.s(.duplicateItem), systemImage: "plus.square.on.square")
+                            }
+                            Button {
+                                let rel = relativePathProvider?(node.url) ?? node.name
+                                UIPasteboard.general.string = rel
+                            } label: {
+                                Label(settings.s(.copyPath), systemImage: "link")
+                            }
+                            Divider()
+                            Button(role: .destructive) {
+                                onDelete(node)
+                            } label: {
+                                Label(settings.s(.delete), systemImage: "trash")
+                            }
                         }
-                        Button(role: .destructive) {
-                            onDelete(node)
-                        } label: {
-                            Label(settings.s(.delete), systemImage: "trash")
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button(role: .destructive) {
+                                onDelete(node)
+                            } label: {
+                                Label(settings.s(.delete), systemImage: "trash")
+                            }
+                            Button {
+                                beginInlineRename(for: node)
+                            } label: {
+                                Label(settings.s(.rename), systemImage: "pencil")
+                            }
+                            .tint(.blue)
                         }
-                    }
-                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                        Button(role: .destructive) {
-                            onDelete(node)
-                        } label: {
-                            Label(settings.s(.delete), systemImage: "trash")
-                        }
-                        Button {
-                            onRename(node)
-                        } label: {
-                            Label(settings.s(.rename), systemImage: "pencil")
-                        }
-                        .tint(.blue)
-                    }
-            }
+                }
             }
         }
     }
 
+    private func beginInlineRename(for node: FileNode) {
+        inlineRenameText = node.name
+        inlineRenameID = node.id
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+            renameFieldFocused = true
+        }
+    }
+
+    private func commitInlineRename(for node: FileNode) {
+        let trimmed = inlineRenameText.trimmingCharacters(in: .whitespacesAndNewlines)
+        inlineRenameID = nil
+        renameFieldFocused = false
+        if !trimmed.isEmpty && trimmed != node.name {
+            store.renameNode(node, to: trimmed)
+        }
+    }
+
+    private func cancelInlineRename() {
+        inlineRenameID = nil
+        renameFieldFocused = false
+    }
+
     @ViewBuilder
     private func row(for node: FileNode) -> some View {
-        if node.isDirectory {
+        if inlineRenameID == node.id {
+            HStack(spacing: 6) {
+                Image(systemName: node.isDirectory ? "folder.fill" : "doc.text")
+                    .foregroundStyle(node.isDirectory ? .yellow : .primary)
+                TextField(settings.s(.renamePlaceholder), text: $inlineRenameText)
+                    .focused($renameFieldFocused)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.done)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(Color.secondary.opacity(0.18))
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .onSubmit {
+                        commitInlineRename(for: node)
+                    }
+                Button {
+                    commitInlineRename(for: node)
+                } label: {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                }
+                .buttonStyle(.plain)
+                Button {
+                    cancelInlineRename()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+            }
+        } else if node.isDirectory {
             Label(node.name, systemImage: "folder.fill")
                 .foregroundStyle(.yellow)
         } else {

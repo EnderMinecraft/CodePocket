@@ -24,6 +24,7 @@ struct EditorTab: Identifiable, Equatable {
     var text: String
     var kind: EditorTabKind = .text
     var isDirty: Bool = false
+    var encodingRawValue: UInt = String.Encoding.utf8.rawValue
 
     var isEditableText: Bool {
         if case .text = kind { return true }
@@ -62,6 +63,7 @@ final class WorkspaceStore: ObservableObject {
     @Published var lastError: WorkspaceError?
     @Published var recentWorkspaces: [RecentWorkspace] = []
     @Published var gitStatuses: [String: FileChangeKind] = [:]
+    @Published var clipboardURL: URL? = nil
 
     static let largeFileThresholdBytes: Int64 = 2 * 1024 * 1024
 
@@ -156,6 +158,16 @@ final class WorkspaceStore: ObservableObject {
         openFolder(parent, recordAsRecent: false)
     }
 
+    func reloadCleanTabs() {
+        for idx in tabs.indices where tabs[idx].isEditableText && !tabs[idx].isDirty {
+            let url = tabs[idx].url
+            let enc = String.Encoding(rawValue: tabs[idx].encodingRawValue)
+            if let fresh = try? String(contentsOf: url, encoding: enc) {
+                tabs[idx].text = fresh
+            }
+        }
+    }
+
     func reloadTree() {
         guard let rootURL else {
             tree = []
@@ -240,10 +252,11 @@ final class WorkspaceStore: ObservableObject {
     }
 
     func relativePath(for url: URL) -> String {
-        guard let rootPath = rootURL?.path else { return url.lastPathComponent }
-        if url.path.hasPrefix(rootPath) {
-            let trimmed = String(url.path.dropFirst(rootPath.count))
-            return trimmed.hasPrefix("/") ? String(trimmed.dropFirst()) : trimmed
+        guard let root = rootURL else { return url.lastPathComponent }
+        let rootPath = root.standardizedFileURL.resolvingSymlinksInPath().path
+        let filePath = url.standardizedFileURL.resolvingSymlinksInPath().path
+        if filePath.hasPrefix(rootPath + "/") {
+            return String(filePath.dropFirst(rootPath.count + 1))
         }
         return url.lastPathComponent
     }
@@ -284,11 +297,19 @@ final class WorkspaceStore: ObservableObject {
         let newURL = node.url.deletingLastPathComponent().appendingPathComponent(newName)
         do {
             try FileManager.default.moveItem(at: node.url, to: newURL)
-            if let idx = tabs.firstIndex(where: { $0.id == node.url }) {
-                let old = tabs[idx]
-                tabs[idx] = EditorTab(id: newURL, text: old.text, kind: old.kind, isDirty: old.isDirty)
-                if activeTabID == node.url {
-                    activeTabID = newURL
+            let oldNorm = node.url.standardizedFileURL.resolvingSymlinksInPath().path
+            for idx in tabs.indices {
+                let tabNorm = tabs[idx].url.standardizedFileURL.resolvingSymlinksInPath().path
+                if tabNorm == oldNorm {
+                    let old = tabs[idx]
+                    tabs[idx] = EditorTab(id: newURL, text: old.text, kind: old.kind, isDirty: old.isDirty, encodingRawValue: old.encodingRawValue)
+                    if activeTabID == old.id { activeTabID = newURL }
+                } else if tabNorm.hasPrefix(oldNorm + "/") {
+                    let rel = String(tabNorm.dropFirst(oldNorm.count + 1))
+                    let childNewURL = newURL.appendingPathComponent(rel)
+                    let old = tabs[idx]
+                    tabs[idx] = EditorTab(id: childNewURL, text: old.text, kind: old.kind, isDirty: old.isDirty, encodingRawValue: old.encodingRawValue)
+                    if activeTabID == old.id { activeTabID = childNewURL }
                 }
             }
             reloadTree()
@@ -298,10 +319,52 @@ final class WorkspaceStore: ObservableObject {
         }
     }
 
+
+    func copyNode(_ node: FileNode) {
+        clipboardURL = node.url
+    }
+
+    func pasteInto(_ targetNode: FileNode) {
+        guard let sourceURL = clipboardURL else { return }
+        let destDir = targetNode.isDirectory ? targetNode.url : targetNode.url.deletingLastPathComponent()
+        copyItem(from: sourceURL, into: destDir, preferredSuffix: " copy")
+    }
+
+    func duplicateNode(_ node: FileNode) {
+        let destDir = node.url.deletingLastPathComponent()
+        copyItem(from: node.url, into: destDir, preferredSuffix: " copy")
+    }
+
+    private func copyItem(from sourceURL: URL, into destDir: URL, preferredSuffix: String) {
+        let fm = FileManager.default
+        let baseName = sourceURL.deletingPathExtension().lastPathComponent
+        let ext = sourceURL.pathExtension
+        var candidateName = ext.isEmpty ? "\(baseName)\(preferredSuffix)" : "\(baseName)\(preferredSuffix).\(ext)"
+        var destURL = destDir.appendingPathComponent(candidateName)
+        var counter = 2
+        while fm.fileExists(atPath: destURL.path) {
+            candidateName = ext.isEmpty ? "\(baseName)\(preferredSuffix) \(counter)" : "\(baseName)\(preferredSuffix) \(counter).\(ext)"
+            destURL = destDir.appendingPathComponent(candidateName)
+            counter += 1
+        }
+        do {
+            try fm.copyItem(at: sourceURL, to: destURL)
+            reloadTree()
+            refreshGitStatus()
+        } catch {
+            lastError = .createFile(error.localizedDescription)
+        }
+    }
+
     func deleteNode(_ node: FileNode) {
         do {
             try FileManager.default.removeItem(at: node.url)
-            closeTab(node.url)
+            let delNorm = node.url.standardizedFileURL.resolvingSymlinksInPath().path
+            let victims = tabs.filter {
+                let p = $0.url.standardizedFileURL.resolvingSymlinksInPath().path
+                return p == delNorm || p.hasPrefix(delNorm + "/")
+            }.map(\.id)
+            for id in victims { closeTab(id) }
             reloadTree()
             refreshGitStatus()
         } catch {
@@ -353,8 +416,19 @@ final class WorkspaceStore: ObservableObject {
                 lastError = nil
                 return
             }
-            let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) ?? ""
-            let tab = EditorTab(id: url, text: text, kind: .text)
+            let text: String
+            let usedEncoding: String.Encoding
+            if let utf8 = String(data: data, encoding: .utf8) {
+                text = utf8
+                usedEncoding = .utf8
+            } else if let latin1 = String(data: data, encoding: .isoLatin1) {
+                text = latin1
+                usedEncoding = .isoLatin1
+            } else {
+                text = ""
+                usedEncoding = .utf8
+            }
+            let tab = EditorTab(id: url, text: text, kind: .text, encodingRawValue: usedEncoding.rawValue)
             tabs.append(tab)
             activeTabID = tab.id
             lastError = nil
@@ -374,8 +448,10 @@ final class WorkspaceStore: ObservableObject {
         guard let idx = tabs.firstIndex(where: { $0.id == id }),
               tabs[idx].isEditableText else { return }
         do {
-            try tabs[idx].text.write(to: tabs[idx].url, atomically: true, encoding: .utf8)
+            let enc = String.Encoding(rawValue: tabs[idx].encodingRawValue)
+            try tabs[idx].text.write(to: tabs[idx].url, atomically: true, encoding: enc)
             tabs[idx].isDirty = false
+            clearDraft(for: tabs[idx].url)
             lastError = nil
             refreshGitStatus()
         } catch {
@@ -440,10 +516,9 @@ final class WorkspaceStore: ObservableObject {
     }
 
     func saveDirtyDrafts() {
-        for tab in tabs where tab.isDirty {
-            guard case .text(let content) = tab.kind,
-                  let draftURL = draftFileURL(for: tab.url) else { continue }
-            try? content.write(to: draftURL, atomically: true, encoding: .utf8)
+        for tab in tabs where tab.isDirty && tab.isEditableText {
+            guard let draftURL = draftFileURL(for: tab.url) else { continue }
+            try? tab.text.write(to: draftURL, atomically: true, encoding: .utf8)
         }
     }
 

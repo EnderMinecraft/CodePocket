@@ -88,46 +88,41 @@ struct ContentView: View {
         .onChange(of: settings.showHiddenFiles) { _ in
             store.reloadTree()
         }
-        .alert(settings.s(.newFile), isPresented: $showNewFileAlert) {
-            TextField(settings.s(.newFilePlaceholder), text: $newItemName)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-            Button(settings.s(.create)) {
-                store.createNewFile(named: newItemName)
-                newItemName = ""
+        .sheet(isPresented: $showNewFileAlert) {
+            NamePromptSheet(
+                title: settings.s(.newFile),
+                placeholder: settings.s(.newFilePlaceholder),
+                actionTitle: settings.s(.create),
+                cancelTitle: settings.s(.cancel),
+                initialText: ""
+            ) { name in
+                store.createNewFile(named: name)
                 if sizeClass == .compact && !settings.forcePadLayout, store.activeTabID != nil {
                     pushEditorOnCompact = true
                 }
             }
-            Button(settings.s(.cancel), role: .cancel) { newItemName = "" }
         }
-        .alert(settings.s(.newFolder), isPresented: $showNewFolderAlert) {
-            TextField(settings.s(.newFolderPlaceholder), text: $newItemName)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-            Button(settings.s(.create)) {
-                store.createNewFolder(named: newItemName)
-                newItemName = ""
+        .sheet(isPresented: $showNewFolderAlert) {
+            NamePromptSheet(
+                title: settings.s(.newFolder),
+                placeholder: settings.s(.newFolderPlaceholder),
+                actionTitle: settings.s(.create),
+                cancelTitle: settings.s(.cancel),
+                initialText: ""
+            ) { name in
+                store.createNewFolder(named: name)
             }
-            Button(settings.s(.cancel), role: .cancel) { newItemName = "" }
         }
-        .alert(
-            settings.s(.rename),
-            isPresented: Binding(
-                get: { nodeToRename != nil },
-                set: { if !$0 { nodeToRename = nil } }
-            )
-        ) {
-            TextField(settings.s(.renamePlaceholder), text: $renameText)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-            Button(settings.s(.save)) {
-                if let node = nodeToRename {
-                    store.renameNode(node, to: renameText)
-                }
-                nodeToRename = nil
+        .sheet(item: $nodeToRename) { node in
+            NamePromptSheet(
+                title: settings.s(.rename),
+                placeholder: settings.s(.renamePlaceholder),
+                actionTitle: settings.s(.save),
+                cancelTitle: settings.s(.cancel),
+                initialText: node.name
+            ) { newName in
+                store.renameNode(node, to: newName)
             }
-            Button(settings.s(.cancel), role: .cancel) { nodeToRename = nil }
         }
         .alert(
             settings.s(.deleteConfirmTitle),
@@ -532,5 +527,71 @@ private struct DocumentPickerView: UIViewControllerRepresentable {
             guard let url = urls.first else { return }
             onPick(url)
         }
+    }
+}
+
+
+private struct NamePromptSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let title: String
+    let placeholder: String
+    let actionTitle: String
+    let cancelTitle: String
+    let onConfirm: (String) -> Void
+
+    @State private var text: String
+    @FocusState private var isFocused: Bool
+
+    init(
+        title: String,
+        placeholder: String,
+        actionTitle: String,
+        cancelTitle: String,
+        initialText: String,
+        onConfirm: @escaping (String) -> Void
+    ) {
+        self.title = title
+        self.placeholder = placeholder
+        self.actionTitle = actionTitle
+        self.cancelTitle = cancelTitle
+        self.onConfirm = onConfirm
+        _text = State(initialValue: initialText)
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                TextField(placeholder, text: $text)
+                    .focused($isFocused)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.done)
+                    .onSubmit { submit() }
+            }
+        }
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(cancelTitle) { dismiss() }
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(actionTitle) { submit() }
+                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .compatNavigationContainer()
+        .onAppear {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                isFocused = true
+            }
+        }
+    }
+
+    private func submit() {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        onConfirm(trimmed)
+        dismiss()
     }
 }

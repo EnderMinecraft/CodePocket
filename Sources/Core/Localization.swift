@@ -29,7 +29,7 @@ enum L10nKey: CaseIterable {
     // Explorer & Navigation
     case explorerTitle, editorTitle, emptyNoFolder, emptyFolder, folderReadErrorTitle
     case openFile, openFolder, newFile, newFolder, newFilePlaceholder, newFolderPlaceholder
-    case rename, renamePlaceholder, delete, deleteConfirmTitle, deleteConfirmMessage
+    case rename, renamePlaceholder, delete, deleteConfirmTitle, deleteConfirmMessage, copyItem, pasteItem, duplicateItem, copyPath, openAsWorkspace
     case create, cancel, save, done, ok, notice, emptyStateHint
     case recentWorkspaces, clearRecents
 
@@ -99,6 +99,11 @@ enum L10n {
         case .newFolderPlaceholder: return "ví dụ: Sources"
         case .rename: return "Đổi tên"
         case .renamePlaceholder: return "Tên mới"
+        case .copyItem: return "Sao chép"
+        case .pasteItem: return "Dán"
+        case .duplicateItem: return "Nhân bản"
+        case .copyPath: return "Sao chép đường dẫn"
+        case .openAsWorkspace: return "Mở làm workspace"
         case .delete: return "Xoá"
         case .deleteConfirmTitle: return "Xác nhận xoá"
         case .deleteConfirmMessage: return "Bạn có chắc muốn xoá \"%@\" không?"
@@ -252,6 +257,11 @@ enum L10n {
         case .newFolderPlaceholder: return "e.g. Sources"
         case .rename: return "Rename"
         case .renamePlaceholder: return "New name"
+        case .copyItem: return "Copy"
+        case .pasteItem: return "Paste"
+        case .duplicateItem: return "Duplicate"
+        case .copyPath: return "Copy Path"
+        case .openAsWorkspace: return "Open as Workspace"
         case .delete: return "Delete"
         case .deleteConfirmTitle: return "Confirm Delete"
         case .deleteConfirmMessage: return "Are you sure you want to delete \"%@\"?"
