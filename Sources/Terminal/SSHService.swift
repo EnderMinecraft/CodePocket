@@ -177,7 +177,7 @@ actor SSHService {
                 try await sftp.withFile(
                     filePath: tmpPath,
                     flags: [.write, .create, .truncate],
-                    attributes: SFTPFileAttributes(permissions: originalAttrs?.permissions)
+                    attributes: originalAttrs ?? .none
                 ) { file in
                     var buffer = ByteBufferAllocator().buffer(capacity: content.utf8.count)
                     buffer.writeString(content)
