@@ -14,6 +14,10 @@ on:
           - Debug
           - Release
 
+concurrency:
+  group: build-ios-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-ios:
     runs-on: macos-26-intel
@@ -59,13 +63,33 @@ jobs:
         id: dd-cache
         uses: actions/cache/restore@v4
         with:
-          path: build/DerivedData
-          key: dd-${{ runner.arch }}-${{ env.CONFIG }}-${{ hashFiles('project.yml') }}
+          path: |
+            build/DerivedData/Build/Products
+            build/DerivedData/Build/Intermediates.noindex
+          key: dd-v2-${{ runner.arch }}-${{ env.CONFIG }}-${{ hashFiles('project.yml') }}-${{ github.run_id }}
           restore-keys: |
-            dd-${{ runner.arch }}-${{ env.CONFIG }}-
+            dd-v2-${{ runner.arch }}-${{ env.CONFIG }}-${{ hashFiles('project.yml') }}-
+
+      - name: Restore Package.resolved cache
+        id: resolved-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: CodePocket.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+          key: resolved-${{ runner.arch }}-${{ hashFiles('project.yml') }}
 
       - name: Build unsigned app
         run: |
+          SPM_FLAGS=""
+          if [ -f "CodePocket.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved" ] && [ "${{ steps.spm-cache.outputs.cache-hit }}" = "true" ]; then
+            echo "Using cached Package.resolved (skipping network resolution)"
+            SPM_FLAGS="-onlyUsePackageVersionsFromResolvedFile -disableAutomaticPackageResolution"
+          fi
+
+          EXTRA_FLAGS=""
+          if [ "$CONFIG" = "Debug" ]; then
+            EXTRA_FLAGS="ONLY_ACTIVE_ARCH=YES SWIFT_COMPILATION_MODE=singlefile"
+          fi
+
           xcodebuild build \
             -project CodePocket.xcodeproj \
             -scheme CodePocket \
@@ -81,21 +105,32 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            AD_HOC_CODE_SIGNING_ALLOWED=YES
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            $SPM_FLAGS \
+            $EXTRA_FLAGS
 
       - name: Save SourcePackages cache
-        if: always() && steps.spm-cache.outputs.cache-hit != 'true'
+        if: success() && steps.spm-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: build/SourcePackages
           key: spm-${{ runner.arch }}-${{ hashFiles('project.yml') }}
 
-      - name: Save DerivedData build cache
-        if: always() && steps.dd-cache.outputs.cache-hit != 'true'
+      - name: Save Package.resolved cache
+        if: success() && steps.resolved-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
-          path: build/DerivedData
-          key: dd-${{ runner.arch }}-${{ env.CONFIG }}-${{ hashFiles('project.yml') }}
+          path: CodePocket.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+          key: resolved-${{ runner.arch }}-${{ hashFiles('project.yml') }}
+
+      - name: Save DerivedData build cache
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            build/DerivedData/Build/Products
+            build/DerivedData/Build/Intermediates.noindex
+          key: dd-v2-${{ runner.arch }}-${{ env.CONFIG }}-${{ hashFiles('project.yml') }}-${{ github.run_id }}
 
       - name: Package IPA
         run: |
