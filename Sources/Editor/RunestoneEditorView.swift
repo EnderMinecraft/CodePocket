@@ -19,6 +19,19 @@ final class EditorController: ObservableObject {
         textView?.insertText(text)
     }
 
+    /// Swift Playgrounds-style auto-pair: inserts `open + close` and puts cursor inside.
+    func insertPair(_ open: String, _ close: String) {
+        guard let textView else { return }
+        textView.insertText(open + close)
+        moveCursor(by: -close.count)
+    }
+
+    /// Inserts a single-line comment prefix `// `.
+    func toggleLineCommentPrefix() {
+        guard let textView else { return }
+        textView.insertText("// ")
+    }
+
     func moveCursor(by offset: Int) {
         guard let textView else { return }
         let length = (textView.text as NSString).length
@@ -269,36 +282,52 @@ struct QuickActionBar: View {
     let onFind: () -> Void
     let onSave: () -> Void
 
+    private let pairs: [(String, String, String)] = [
+        ("{}", "{", "}"),
+        ("[]", "[", "]"),
+        ("()", "(", ")"),
+        ("\"\"", "\"", "\""),
+        ("''", "'", "'"),
+    ]
     private let symbols: [String] = [
-        "{", "}", "[", "]", "(", ")", ";", ":", "\"", "'", "=", "<", ">", "/", "_", "-"
+        ";", ":", "=", "<", ">", "/", "_", "-", ".", ","
     ]
 
     var body: some View {
         HStack(spacing: 4) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    iconButton("arrow.left") { controller.moveCursor(by: -1) }
-                    iconButton("arrow.right") { controller.moveCursor(by: 1) }
-                    keyButton(label: "⇥") {
+                    iconButton("arrow.left", label: "Cursor Left") { controller.moveCursor(by: -1) }
+                    iconButton("arrow.right", label: "Cursor Right") { controller.moveCursor(by: 1) }
+                    keyButton(label: "⇥", accessibilityLabel: "Tab") {
                         controller.insert(indentString)
                     }
+                    keyButton(label: "//", accessibilityLabel: "Comment") {
+                        controller.toggleLineCommentPrefix()
+                    }
+                    Divider().frame(height: 22)
+                    ForEach(pairs, id: \.0) { display, open, close in
+                        keyButton(label: display, accessibilityLabel: display) {
+                            controller.insertPair(open, close)
+                        }
+                    }
                     ForEach(symbols, id: \.self) { sym in
-                        keyButton(label: sym) {
+                        keyButton(label: sym, accessibilityLabel: sym) {
                             controller.insert(sym)
                         }
                     }
-                    Divider().frame(height: 20)
-                    iconButton("arrow.uturn.backward") { controller.undo() }
-                    iconButton("arrow.uturn.forward") { controller.redo() }
+                    Divider().frame(height: 22)
+                    iconButton("arrow.uturn.backward", label: "Undo") { controller.undo() }
+                    iconButton("arrow.uturn.forward", label: "Redo") { controller.redo() }
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 6)
             }
 
             HStack(spacing: 4) {
-                iconButton("magnifyingglass") { onFind() }
-                iconButton("square.and.arrow.down") { onSave() }
-                iconButton("keyboard.chevron.compact.down") { controller.dismissKeyboard() }
+                iconButton("magnifyingglass", label: "Find") { onFind() }
+                iconButton("square.and.arrow.down", label: "Save") { onSave() }
+                iconButton("keyboard.chevron.compact.down", label: "Hide Keyboard") { controller.dismissKeyboard() }
             }
             .padding(.trailing, 8)
         }
@@ -308,27 +337,33 @@ struct QuickActionBar: View {
         }
     }
 
-    private func keyButton(label: String, action: @escaping () -> Void) -> some View {
+    private func keyButton(label: String, accessibilityLabel: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(label)
                 .font(.system(size: 15, weight: .medium, design: .monospaced))
                 .foregroundStyle(.primary)
-                .frame(minWidth: 32, minHeight: 32)
+                .frame(minWidth: 38, minHeight: 38)
                 .background(Color.white.opacity(0.10))
-                .clipShape(RoundedRectangle(cornerRadius: 7))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .hoverEffect(.highlight)
+        .accessibilityLabel(accessibilityLabel)
     }
 
-    private func iconButton(_ systemName: String, action: @escaping () -> Void) -> some View {
+    private func iconButton(_ systemName: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(.primary)
-                .frame(width: 32, height: 32)
+                .frame(width: 38, height: 38)
                 .background(Color.white.opacity(0.10))
-                .clipShape(RoundedRectangle(cornerRadius: 7))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .hoverEffect(.highlight)
+        .accessibilityLabel(label)
     }
 }

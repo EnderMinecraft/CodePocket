@@ -48,6 +48,8 @@ struct FileTreeView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .hoverEffect(.highlight)
+                .accessibilityLabel("Parent Folder")
             }
             if nodes.isEmpty {
                 Text(settings.s(.emptyFolder))
@@ -162,15 +164,23 @@ struct FileTreeView: View {
                 } label: {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(.green)
+                        .frame(width: 34, height: 34)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .hoverEffect(.highlight)
+                .accessibilityLabel("Confirm Rename")
                 Button {
                     cancelInlineRename()
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(.secondary)
+                        .frame(width: 34, height: 34)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .hoverEffect(.highlight)
+                .accessibilityLabel("Cancel Rename")
             }
         } else if node.isDirectory {
             Label(node.name, systemImage: "folder.fill")

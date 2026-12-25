@@ -295,11 +295,95 @@ struct iPadWorkspaceView: View {
         }
     }
 
+
+    @ViewBuilder
+    private func xcodeJumpBar(for tab: EditorTab) -> some View {
+        let rel = store.relativePath(for: tab.url)
+        let parts = rel.split(separator: "/").map(String.init)
+        let parentDir = tab.url.deletingLastPathComponent()
+        let siblings: [URL] = ((try? FileManager.default.contentsOfDirectory(
+            at: parentDir,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        )) ?? []).filter {
+            let isDir = (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+            return !isDir
+        }.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+
+        HStack(spacing: 4) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4) {
+                    Image(systemName: "folder")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                    ForEach(Array(parts.enumerated()), id: \.offset) { idx, segment in
+                        if idx > 0 {
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                        if idx == parts.count - 1 {
+                            Menu {
+                                ForEach(siblings, id: \.self) { sib in
+                                    Button {
+                                        store.openFile(sib)
+                                    } label: {
+                                        if sib.standardizedFileURL == tab.url.standardizedFileURL {
+                                            Label(sib.lastPathComponent, systemImage: "checkmark")
+                                        } else {
+                                            Text(sib.lastPathComponent)
+                                        }
+                                    }
+                                }
+                            } label: {
+                                HStack(spacing: 3) {
+                                    Text(segment)
+                                        .font(.compatMono(.caption2, weight: .semibold))
+                                        .foregroundStyle(.primary)
+                                    if tab.isDirty {
+                                        Circle()
+                                            .fill(Color.orange)
+                                            .frame(width: 5, height: 5)
+                                    }
+                                    Image(systemName: "chevron.up.chevron.down")
+                                        .font(.system(size: 8))
+                                        .foregroundStyle(.tertiary)
+                                }
+                                .padding(.horizontal, 4)
+                                .padding(.vertical, 2)
+                                .contentShape(Rectangle())
+                            }
+                            .hoverEffect(.highlight)
+                        } else {
+                            Text(segment)
+                                .font(.compatMono(.caption2))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .padding(.horizontal, 10)
+            }
+            Spacer(minLength: 4)
+            Text("Ln \(editorController.cursorLine), Col \(editorController.cursorColumn)")
+                .font(.compatMono(.caption2))
+                .foregroundStyle(.tertiary)
+                .padding(.trailing, 10)
+        }
+        .frame(height: 28)
+        .background(Color.black.opacity(0.22))
+        .overlay(alignment: .bottom) { Divider() }
+    }
+
     private var resizeHandle: some View {
-        Rectangle()
-            .fill(Color.secondary.opacity(0.22))
-            .frame(width: 4)
-            .contentShape(Rectangle())
+        ZStack {
+            Rectangle()
+                .fill(Color.secondary.opacity(0.28))
+                .frame(width: 1.5)
+        }
+        .frame(width: 14)
+        .contentShape(Rectangle())
+        .hoverEffect(.highlight)
+        .accessibilityLabel("Resize Sidebar")
             .gesture(
                 DragGesture(minimumDistance: 1)
                     .onChanged { value in
@@ -316,10 +400,15 @@ struct iPadWorkspaceView: View {
     }
 
     private var terminalResizeHandle: some View {
-        Rectangle()
-            .fill(Color.secondary.opacity(0.28))
-            .frame(height: 5)
-            .contentShape(Rectangle())
+        ZStack {
+            Rectangle()
+                .fill(Color.secondary.opacity(0.30))
+                .frame(height: 1.5)
+        }
+        .frame(height: 14)
+        .contentShape(Rectangle())
+        .hoverEffect(.highlight)
+        .accessibilityLabel("Resize Terminal")
             .gesture(
                 DragGesture(minimumDistance: 1)
                     .onChanged { value in
@@ -453,6 +542,8 @@ struct iPadWorkspaceView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(settings.s(.closeSplit))
+                .help(settings.s(.closeSplit))
+                .hoverEffect(.highlight)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
@@ -569,6 +660,8 @@ struct iPadWorkspaceView: View {
                 .buttonStyle(.plain)
                 .hoverEffect(.highlight)
                 .accessibilityLabel(settings.s(.splitEditor))
+                .help(settings.s(.splitEditor))
+                .hoverEffect(.highlight)
 
                 Button { showCommandPalette = true } label: {
                     Image(systemName: "command")
@@ -656,6 +749,7 @@ struct iPadWorkspaceView: View {
 
             if let tab = activeTab {
                 if tab.isEditableText {
+                    xcodeJumpBar(for: tab)
                     Text("Ln \(editorController.cursorLine), Col \(editorController.cursorColumn)")
                         .font(.compatMono(.caption2))
                 }
