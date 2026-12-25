@@ -22,55 +22,70 @@ struct FindReplaceBar: View {
                 } label: {
                     Image(systemName: showReplace ? "chevron.down" : "chevron.right")
                         .font(.caption.weight(.bold))
-                        .frame(width: 22, height: 28)
+                        .frame(width: 34, height: 34)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .hoverEffect(.highlight)
+                .accessibilityLabel(showReplace ? "Hide Replace" : "Show Replace")
 
                 TextField(settings.s(.findPlaceholder), text: $query)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .font(.compatMono(.footnote))
                     .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
+                    .padding(.vertical, 6)
                     .background(Color.white.opacity(0.08))
                     .clipShape(RoundedRectangle(cornerRadius: 6))
                     .onChange(of: query) { _ in runSearch() }
                     .onSubmit { controller.nextMatch() }
 
-                toggleChip("Aa", isOn: $caseSensitive)
-                toggleChip(".*", isOn: $useRegex)
+                toggleChip("Aa", isOn: $caseSensitive, label: "Case Sensitive")
+                toggleChip(".*", isOn: $useRegex, label: "Regular Expression")
 
                 Text(controller.matchCount == 0 ? settings.s(.noMatches) : "\(controller.currentMatchIndex)/\(controller.matchCount)")
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(.secondary)
-                    .frame(minWidth: 28)
+                    .frame(minWidth: 32)
 
                 Button { controller.previousMatch() } label: {
                     Image(systemName: "chevron.up")
+                        .frame(width: 34, height: 34)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .hoverEffect(.highlight)
+                .accessibilityLabel("Previous Match")
 
                 Button { controller.nextMatch() } label: {
                     Image(systemName: "chevron.down")
+                        .frame(width: 34, height: 34)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .hoverEffect(.highlight)
+                .accessibilityLabel("Next Match")
 
                 Button(action: onClose) {
                     Image(systemName: "xmark")
                         .font(.caption.weight(.bold))
+                        .frame(width: 34, height: 34)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .hoverEffect(.highlight)
+                .accessibilityLabel("Close Find")
             }
 
             if showReplace {
                 HStack(spacing: 6) {
-                    Spacer().frame(width: 22)
+                    Spacer().frame(width: 34)
                     TextField(settings.s(.replacePlaceholder), text: $replacement)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .font(.compatMono(.footnote))
                         .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
+                        .padding(.vertical, 6)
                         .background(Color.white.opacity(0.08))
                         .clipShape(RoundedRectangle(cornerRadius: 6))
 
@@ -101,19 +116,21 @@ struct FindReplaceBar: View {
         .overlay(alignment: .bottom) { Divider() }
     }
 
-    private func toggleChip(_ label: String, isOn: Binding<Bool>) -> some View {
+    private func toggleChip(_ label: String, isOn: Binding<Bool>, label accessLabel: String) -> some View {
         Button {
             isOn.wrappedValue.toggle()
             runSearch()
         } label: {
             Text(label)
                 .font(.compatMono(.caption2, weight: .semibold))
-                .padding(.horizontal, 6)
-                .padding(.vertical, 4)
+                .frame(minWidth: 32, minHeight: 32)
                 .background(isOn.wrappedValue ? Color.accentColor.opacity(0.35) : Color.white.opacity(0.08))
-                .clipShape(RoundedRectangle(cornerRadius: 5))
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .hoverEffect(.highlight)
+        .accessibilityLabel(accessLabel)
     }
 
     private func runSearch() {
