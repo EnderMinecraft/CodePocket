@@ -215,7 +215,7 @@ final class TerminalSessionController: ObservableObject {
             }
             workspaceStore?.createNewFile(named: arg)
             if let err = workspaceStore?.lastError {
-                writeLocal("touch: \(err.localized(in: .english))\r\n")
+                writeLocal("touch: \(err.localized(in: .en))\r\n")
             } else {
                 writeLocal("Created \(arg)\r\n")
             }
@@ -226,7 +226,7 @@ final class TerminalSessionController: ObservableObject {
             }
             workspaceStore?.createNewFolder(named: arg)
             if let err = workspaceStore?.lastError {
-                writeLocal("mkdir: \(err.localized(in: .english))\r\n")
+                writeLocal("mkdir: \(err.localized(in: .en))\r\n")
             } else {
                 writeLocal("Created directory \(arg)\r\n")
             }
