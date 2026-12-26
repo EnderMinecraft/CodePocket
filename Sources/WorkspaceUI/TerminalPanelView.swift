@@ -51,7 +51,7 @@ struct TerminalPanelView: View {
                 Button {
                     showSFTPSheet = true
                 } label: {
-                    Label("SFTP", systemImage: "folder.badge.gearshape")
+                    Label(settings.s(.sshSftpLabel), systemImage: "folder.badge.gearshape")
                         .font(.caption2.weight(.medium))
                 }
                 .buttonStyle(.bordered)
@@ -91,16 +91,23 @@ struct TerminalPanelView: View {
                 Image(systemName: "trash")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .frame(width: 34, height: 34)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .hoverEffect(.highlight)
             .accessibilityLabel(settings.s(.terminalClear))
 
             Button(action: onClose) {
                 Image(systemName: "xmark")
                     .font(.caption.weight(.bold))
                     .foregroundStyle(.secondary)
+                    .frame(width: 34, height: 34)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .hoverEffect(.highlight)
+            .accessibilityLabel(settings.s(.cancel))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)

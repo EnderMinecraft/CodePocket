@@ -38,12 +38,23 @@ struct ContentView: View {
                 .environmentObject(settings)
         }
         .sheet(isPresented: $showGlobalSearch) {
-            GlobalSearchView { url in
-                store.openFile(url)
-                if sizeClass == .compact && !settings.forcePadLayout {
-                    pushEditorOnCompact = true
+            GlobalSearchView(
+                onOpenFile: { url in
+                    store.openFile(url)
+                    if sizeClass == .compact && !settings.forcePadLayout {
+                        pushEditorOnCompact = true
+                    }
+                },
+                onOpenFileAtLine: { url, line in
+                    store.openFile(url)
+                    if sizeClass == .compact && !settings.forcePadLayout {
+                        pushEditorOnCompact = true
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+                        editorController.jumpToLine(line)
+                    }
                 }
-            }
+            )
             .environmentObject(store)
             .environmentObject(settings)
         }
@@ -311,7 +322,7 @@ struct ContentView: View {
             FileTreeView(
                 nodes: store.tree,
                 hasRootFolder: store.rootURL != nil,
-                errorMessage: store.lastError?.localized(in: settings.language),
+                errorMessage: store.treeError?.localized(in: settings.language),
                 gitStatuses: store.gitStatuses,
                 relativePathProvider: { store.relativePath(for: $0) },
                 onNavigateUp: store.canNavigateUp ? { store.navigateUp() } : nil,

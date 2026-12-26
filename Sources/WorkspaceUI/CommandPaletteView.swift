@@ -38,8 +38,11 @@ struct CommandPaletteView: View {
                 Section(settings.s(.commandsSection)) {
                     ForEach(filteredCommands) { cmd in
                         Button {
+                            let action = cmd.action
                             dismiss()
-                            cmd.action()
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                                action()
+                            }
                         } label: {
                             Label(cmd.title, systemImage: cmd.icon)
                                 .foregroundStyle(.primary)
@@ -52,8 +55,11 @@ struct CommandPaletteView: View {
                 Section(settings.s(.filesSection)) {
                     ForEach(filteredFiles) { node in
                         Button {
+                            let url = node.url
                             dismiss()
-                            onOpenFile(node.url)
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                                onOpenFile(url)
+                            }
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(node.name)

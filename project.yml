@@ -54,6 +54,18 @@ targets:
         product: TreeSitterHTMLRunestone
       - package: TreeSitterLanguages
         product: TreeSitterJSONRunestone
+      - package: TreeSitterLanguages
+        product: TreeSitterJavaScriptRunestone
+      - package: TreeSitterLanguages
+        product: TreeSitterTypeScriptRunestone
+      - package: TreeSitterLanguages
+        product: TreeSitterCSSRunestone
+      - package: TreeSitterLanguages
+        product: TreeSitterMarkdownRunestone
+      - package: TreeSitterLanguages
+        product: TreeSitterYAMLRunestone
+      - package: TreeSitterLanguages
+        product: TreeSitterBashRunestone
       - package: SwiftGitX
         product: SwiftGitX
       - package: libgit2

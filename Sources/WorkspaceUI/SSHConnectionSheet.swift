@@ -14,6 +14,8 @@ struct SSHConnectionSheet: View {
     @State private var authKind: SSHAuthKind = .password
     @State private var password = ""
     @State private var privateKey = ""
+    @State private var editingProfileID: UUID? = nil
+    @State private var knownHosts: [String: String] = SSHKnownHostsStore.loadAll()
     @State private var resetDone = false
 
     var body: some View {
@@ -46,6 +48,19 @@ struct SSHConnectionSheet: View {
                             } label: {
                                 Label(settings.s(.delete), systemImage: "trash")
                             }
+                            Button {
+                                editingProfileID = profile.id
+                                name = profile.name
+                                host = profile.host
+                                portText = String(profile.port)
+                                username = profile.username
+                                authKind = profile.authKind
+                                password = profileStore.password(for: profile)
+                                privateKey = profileStore.privateKey(for: profile)
+                            } label: {
+                                Label(settings.s(.sshEditHost), systemImage: "pencil")
+                            }
+                            .tint(.blue)
                         }
                     }
                 }
@@ -81,30 +96,59 @@ struct SSHConnectionSheet: View {
                         .foregroundStyle(.secondary)
                 }
 
-                Button(settings.s(.sshSaveAndConnect)) {
+                Button(editingProfileID == nil ? settings.s(.sshSaveAndConnect) : settings.s(.sshUpdateAndConnect)) {
                     let port = Int(portText) ?? 22
                     let profile = SSHProfile(
+                        id: editingProfileID ?? UUID(),
                         name: name.trimmingCharacters(in: .whitespacesAndNewlines),
                         host: host.trimmingCharacters(in: .whitespacesAndNewlines),
                         port: port,
                         username: username.trimmingCharacters(in: .whitespacesAndNewlines),
                         authKind: authKind
                     )
-                    profileStore.saveProfile(
+                    let saved = profileStore.saveProfile(
                         profile,
                         password: authKind == .password ? password : nil,
                         privateKey: authKind == .ed25519Key ? privateKey : nil
                     )
                     let secret = authKind == .ed25519Key ? privateKey : password
-                    onConnect(profile, secret)
+                    editingProfileID = nil
+                    onConnect(saved, secret)
                     dismiss()
                 }
                 .disabled(host.trimmingCharacters(in: .whitespaces).isEmpty || username.trimmingCharacters(in: .whitespaces).isEmpty)
             }
 
             Section(settings.s(.sshSecuritySection)) {
+                if knownHosts.isEmpty {
+                    Text(settings.s(.sshKnownHostsEmpty))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(knownHosts.keys.sorted(), id: \.self) { hostID in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(hostID)
+                                    .font(.compatMono(.caption, weight: .medium))
+                                Text(String((knownHosts[hostID] ?? "").prefix(24)) + "…")
+                                    .font(.compatMono(.caption2))
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button(role: .destructive) {
+                                SSHKnownHostsStore.remove(hostID: hostID)
+                                knownHosts = SSHKnownHostsStore.loadAll()
+                            } label: {
+                                Image(systemName: "trash")
+                                    .font(.caption)
+                            }
+                            .buttonStyle(.borderless)
+                        }
+                    }
+                }
                 Button(settings.s(.sshResetKnownHosts), role: .destructive) {
                     SSHKnownHostsStore.clearAll()
+                    knownHosts = [:]
                     resetDone = true
                 }
                 if resetDone {

@@ -61,6 +61,7 @@ final class WorkspaceStore: ObservableObject {
     @Published var tabs: [EditorTab] = []
     @Published var activeTabID: URL?
     @Published var lastError: WorkspaceError?
+    @Published var treeError: WorkspaceError?
     @Published var recentWorkspaces: [RecentWorkspace] = []
     @Published var gitStatuses: [String: FileChangeKind] = [:]
     @Published var clipboardURL: URL? = nil
@@ -69,6 +70,7 @@ final class WorkspaceStore: ObservableObject {
 
     private var activeScopedURL: URL?
     private var activeScopedFiles: Set<URL> = []
+    private var treeLoadGeneration: Int = 0
 
     private static let imageExtensions: Set<String> = [
         "png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "bmp", "ico", "tiff"
@@ -92,6 +94,12 @@ final class WorkspaceStore: ObservableObject {
         if let old = activeScopedURL?.standardizedFileURL, old != target {
             // Giữ quyền security-scoped nếu chỉ di chuyển sang thư mục con bên trong cùng root.
             if !target.path.hasPrefix(old.path + "/") {
+                // Close clean tabs belonging to the old workspace whose access is being released (FS-05).
+                let oldNorm = old.resolvingSymlinksInPath().path
+                let staleClean = tabs.filter {
+                    !$0.isDirty && $0.url.standardizedFileURL.resolvingSymlinksInPath().path.hasPrefix(oldNorm + "/")
+                }.map(\.id)
+                for id in staleClean { closeTab(id) }
                 activeScopedURL?.stopAccessingSecurityScopedResource()
                 activeScopedURL = nil
             }
@@ -105,6 +113,7 @@ final class WorkspaceStore: ObservableObject {
         }
         rootURL = url
         lastError = nil
+        treeError = nil
         reloadTree()
         refreshGitStatus()
     }
@@ -168,17 +177,31 @@ final class WorkspaceStore: ObservableObject {
         }
     }
 
+    /// Loads directory tree off the main thread with generation guarding (PERF-01, FS-03).
     func reloadTree() {
         guard let rootURL else {
             tree = []
+            treeError = nil
             return
         }
-        do {
-            tree = try loadChildren(of: rootURL)
-            lastError = nil
-        } catch {
-            tree = []
-            lastError = .readFolder(error.localizedDescription)
+        treeLoadGeneration += 1
+        let gen = treeLoadGeneration
+        let showHidden = UserDefaults.standard.bool(forKey: "showHiddenFiles")
+        Task.detached(priority: .userInitiated) {
+            do {
+                let loaded = try Self.loadChildrenStatic(of: rootURL, showHidden: showHidden)
+                await MainActor.run {
+                    guard self.treeLoadGeneration == gen else { return }
+                    self.tree = loaded
+                    self.treeError = nil
+                }
+            } catch {
+                await MainActor.run {
+                    guard self.treeLoadGeneration == gen else { return }
+                    self.tree = []
+                    self.treeError = .readFolder(error.localizedDescription)
+                }
+            }
         }
     }
 
@@ -210,9 +233,8 @@ final class WorkspaceStore: ObservableObject {
         }
     }
 
-    private func loadChildren(of folder: URL) throws -> [FileNode] {
+    nonisolated private static func loadChildrenStatic(of folder: URL, showHidden: Bool) throws -> [FileNode] {
         let fm = FileManager.default
-        let showHidden = UserDefaults.standard.bool(forKey: "showHiddenFiles")
         let options: FileManager.DirectoryEnumerationOptions = showHidden ? [] : [.skipsHiddenFiles]
         let items = try fm.contentsOfDirectory(
             at: folder,
@@ -222,7 +244,7 @@ final class WorkspaceStore: ObservableObject {
 
         return items.map { url in
             let isDir = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
-            let subChildren = isDir ? (try? loadChildren(of: url)) : nil
+            let subChildren = isDir ? (try? loadChildrenStatic(of: url, showHidden: showHidden)) : nil
             return FileNode(
                 id: url,
                 name: url.lastPathComponent,
@@ -356,9 +378,14 @@ final class WorkspaceStore: ObservableObject {
         }
     }
 
+    /// Prefers moving to Trash when supported by the provider, falling back to removeItem (FS-04).
     func deleteNode(_ node: FileNode) {
         do {
-            try FileManager.default.removeItem(at: node.url)
+            do {
+                try FileManager.default.trashItem(at: node.url, resultingItemURL: nil)
+            } catch {
+                try FileManager.default.removeItem(at: node.url)
+            }
             let delNorm = node.url.standardizedFileURL.resolvingSymlinksInPath().path
             let victims = tabs.filter {
                 let p = $0.url.standardizedFileURL.resolvingSymlinksInPath().path

@@ -69,7 +69,6 @@ struct SettingsView: View {
             }
 
             Section(settings.s(.sectionExtensions)) {
-                comingSoonRow(icon: "terminal", title: settings.s(.extTerminal))
                 comingSoonRow(icon: "paintpalette", title: settings.s(.extThemes))
             }
 

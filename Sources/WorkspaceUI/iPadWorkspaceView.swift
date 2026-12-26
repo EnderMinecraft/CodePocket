@@ -271,7 +271,7 @@ struct iPadWorkspaceView: View {
                     FileTreeView(
                         nodes: store.tree,
                         hasRootFolder: store.rootURL != nil,
-                        errorMessage: store.lastError?.localized(in: settings.language),
+                        errorMessage: store.treeError?.localized(in: settings.language),
                         gitStatuses: store.gitStatuses,
                         relativePathProvider: { store.relativePath(for: $0) },
                         onNavigateUp: store.canNavigateUp ? { store.navigateUp() } : nil,
@@ -289,9 +289,16 @@ struct iPadWorkspaceView: View {
             }
 
         case .search:
-            GlobalSearchView(isEmbedded: true) { url in
-                store.openFile(url)
-            }
+            GlobalSearchView(
+                isEmbedded: true,
+                onOpenFile: { url in store.openFile(url) },
+                onOpenFileAtLine: { url, line in
+                    store.openFile(url)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                        editorController.jumpToLine(line)
+                    }
+                }
+            )
             .environmentObject(store)
             .environmentObject(settings)
 
@@ -622,9 +629,13 @@ struct iPadWorkspaceView: View {
                                 onRequestCloseTab(tab)
                             } label: {
                                 Image(systemName: "xmark")
-                                    .font(.system(size: 9, weight: .bold))
+                                    .font(.system(size: 10, weight: .bold))
+                                    .frame(width: 28, height: 28)
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .hoverEffect(.highlight)
+                            .accessibilityLabel("Close Tab")
                         }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)

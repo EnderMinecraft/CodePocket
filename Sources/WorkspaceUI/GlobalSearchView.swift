@@ -15,11 +15,15 @@ struct GlobalSearchView: View {
 
     var isEmbedded: Bool = false
     let onOpenFile: (URL) -> Void
+    var onOpenFileAtLine: ((URL, Int) -> Void)? = nil
 
     @State private var query = ""
     @State private var caseSensitive = false
     @State private var results: [WorkspaceSearchHit] = []
     @State private var hasSearched = false
+    @State private var isSearching = false
+    @State private var didHitCap = false
+    @State private var searchTask: Task<Void, Never>? = nil
 
     var body: some View {
         if isEmbedded {
@@ -88,11 +92,16 @@ struct GlobalSearchView: View {
                     .foregroundStyle(.secondary)
                 Spacer()
             } else {
-                List(results) { hit in
-                    Button {
-                        onOpenFile(hit.url)
-                        if !isEmbedded { dismiss() }
-                    } label: {
+                List {
+                    ForEach(results) { hit in
+                        Button {
+                            if let onOpenFileAtLine {
+                                onOpenFileAtLine(hit.url, hit.lineNumber)
+                            } else {
+                                onOpenFile(hit.url)
+                            }
+                            if !isEmbedded { dismiss() }
+                        } label: {
                         VStack(alignment: .leading, spacing: 3) {
                             HStack {
                                 Text(hit.relativePath)
@@ -110,6 +119,14 @@ struct GlobalSearchView: View {
                                 .lineLimit(2)
                         }
                     }
+                    }
+                    if didHitCap {
+                        Text(settings.s(.globalSearchCapReached))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .listRowSeparator(.hidden)
+                    }
                 }
                 .listStyle(.plain)
             }
@@ -117,36 +134,61 @@ struct GlobalSearchView: View {
     }
 
     private func runSearch() {
+        searchTask?.cancel()
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !needle.isEmpty else {
             results = []
             hasSearched = false
+            didHitCap = false
+            isSearching = false
             return
         }
         hasSearched = true
-        let files = store.allFiles().filter { WorkspaceStore.isLikelyTextFile($0.url) }
-        var hits: [WorkspaceSearchHit] = []
+        isSearching = true
+        didHitCap = false
+        let filePairs = store.allFiles()
+            .filter { WorkspaceStore.isLikelyTextFile($0.url) }
+            .map { ($0.url, store.relativePath(for: $0.url)) }
         let options: String.CompareOptions = caseSensitive ? [] : [.caseInsensitive]
 
-        for node in files {
-            if hits.count >= 200 { break }
-            guard let data = try? Data(contentsOf: node.url),
-                  !data.prefix(2048).contains(0),
-                  let text = String(data: data, encoding: .utf8) else { continue }
-            let rel = store.relativePath(for: node.url)
-            let lines = text.components(separatedBy: .newlines)
-            for (idx, line) in lines.enumerated() {
-                if line.range(of: needle, options: options) != nil {
-                    hits.append(WorkspaceSearchHit(
-                        url: node.url,
-                        relativePath: rel,
-                        lineNumber: idx + 1,
-                        snippet: line.trimmingCharacters(in: .whitespaces)
-                    ))
-                    if hits.count >= 200 { break }
+        searchTask = Task.detached(priority: .userInitiated) {
+            var hits: [WorkspaceSearchHit] = []
+            var hitCap = false
+            for (url, rel) in filePairs {
+                if Task.isCancelled { return }
+                if hits.count >= 200 {
+                    hitCap = true
+                    break
+                }
+                guard let data = try? Data(contentsOf: url),
+                      !data.prefix(2048).contains(0),
+                      let text = String(data: data, encoding: .utf8) else { continue }
+                let lines = text.components(separatedBy: .newlines)
+                for (idx, line) in lines.enumerated() {
+                    if Task.isCancelled { return }
+                    if line.range(of: needle, options: options) != nil {
+                        hits.append(WorkspaceSearchHit(
+                            url: url,
+                            relativePath: rel,
+                            lineNumber: idx + 1,
+                            snippet: line.trimmingCharacters(in: .whitespaces)
+                        ))
+                        if hits.count >= 200 {
+                            hitCap = true
+                            break
+                        }
+                    }
+                }
+            }
+            let finalHits = hits
+            let finalCap = hitCap
+            await MainActor.run {
+                if !Task.isCancelled {
+                    results = finalHits
+                    didHitCap = finalCap
+                    isSearching = false
                 }
             }
         }
-        results = hits
     }
 }

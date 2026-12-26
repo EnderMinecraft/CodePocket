@@ -77,6 +77,14 @@ struct FindReplaceBar: View {
                 .accessibilityLabel("Close Find")
             }
 
+            if let regexError = controller.regexError {
+                Text(regexError)
+                    .font(.caption2)
+                    .foregroundStyle(.red)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 40)
+            }
+
             if showReplace {
                 HStack(spacing: 6) {
                     Spacer().frame(width: 34)

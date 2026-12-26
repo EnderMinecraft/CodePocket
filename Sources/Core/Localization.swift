@@ -39,7 +39,7 @@ enum L10nKey: CaseIterable {
 
     // Find / Replace & Global Search
     case find, replace, replaceAll, findPlaceholder, replacePlaceholder, noMatches
-    case globalSearchTitle, globalSearchPlaceholder, globalSearchEmpty, globalSearchNoResults
+    case globalSearchTitle, globalSearchPlaceholder, globalSearchEmpty, globalSearchNoResults, globalSearchCapReached
     case binaryFileNotice, imagePreviewReadOnly, largeFileNotice, openAnyway
 
     // Command Palette
@@ -65,7 +65,7 @@ enum L10nKey: CaseIterable {
     case sshPortPlaceholder, sshUsernamePlaceholder, sshPasswordPlaceholder
     case sshConnect, sshSaveAndConnect, sshDisconnect, sshConnecting, sshFailed
     case sshAuthMethod, sshAuthPassword, sshAuthKey, sshKeyHint
-    case sshSecuritySection, sshResetKnownHosts, sshKnownHostsCleared
+    case sshSecuritySection, sshResetKnownHosts, sshKnownHostsCleared, sshEditHost, sshUpdateAndConnect, sshKnownHostsEmpty, sshSftpLabel
     case sftpSaved, sftpBack
 
     // Errors
@@ -138,6 +138,7 @@ enum L10n {
         case .globalSearchPlaceholder: return "Tìm chuỗi trong tất cả file..."
         case .globalSearchEmpty: return "Nhập từ khoá để tìm trên toàn bộ thư mục."
         case .globalSearchNoResults: return "Không tìm thấy kết quả nào."
+        case .globalSearchCapReached: return "Đang hiển thị 200 kết quả đầu tiên."
         case .binaryFileNotice: return "File nhị phân (%@) — mở ở chế độ chỉ đọc để tránh hỏng file."
         case .imagePreviewReadOnly: return "Xem trước ảnh (chỉ đọc)"
         case .largeFileNotice: return "File văn bản lớn (%@) — tạm mở chỉ đọc để tránh giật lag hoặc thoát app."
@@ -229,6 +230,10 @@ enum L10n {
         case .sshSecuritySection: return "Bảo mật Host Key (TOFU)"
         case .sshResetKnownHosts: return "Xoá toàn bộ Known Hosts"
         case .sshKnownHostsCleared: return "Đã xoá danh sách fingerprint đã lưu."
+        case .sshEditHost: return "Sửa"
+        case .sshUpdateAndConnect: return "Cập nhật & Kết nối"
+        case .sshKnownHostsEmpty: return "Chưa có host key nào được lưu."
+        case .sshSftpLabel: return "SFTP"
         case .sftpSaved: return "Đã lưu file lên server."
         case .sftpBack: return "Quay lại"
 
@@ -296,6 +301,7 @@ enum L10n {
         case .globalSearchPlaceholder: return "Search text across all files..."
         case .globalSearchEmpty: return "Enter a query to search across all workspace files."
         case .globalSearchNoResults: return "No matches found."
+        case .globalSearchCapReached: return "Showing first 200 results."
         case .binaryFileNotice: return "Binary file (%@) — opened read-only to avoid corruption."
         case .imagePreviewReadOnly: return "Image preview (read-only)"
         case .largeFileNotice: return "Large text file (%@) — paused to avoid UI lag or memory pressure."
@@ -387,6 +393,10 @@ enum L10n {
         case .sshSecuritySection: return "Host Key Security (TOFU)"
         case .sshResetKnownHosts: return "Reset Known Hosts"
         case .sshKnownHostsCleared: return "Saved host fingerprints cleared."
+        case .sshEditHost: return "Edit"
+        case .sshUpdateAndConnect: return "Update & Connect"
+        case .sshKnownHostsEmpty: return "No saved host keys yet."
+        case .sshSftpLabel: return "SFTP"
         case .sftpSaved: return "Saved file to remote host."
         case .sftpBack: return "Back"
 
