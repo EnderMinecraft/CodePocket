@@ -14,6 +14,20 @@ final class EditorController: ObservableObject {
     private var lastCaseSensitive: Bool = false
     private var lastUseRegex: Bool = false
     private var lastTextViewID: ObjectIdentifier?
+    private var cachedViews: [URL: TextView] = [:]
+
+    /// Preserves per-tab `TextView` instances (with UndoManager history, cursor, and scroll position) (ED-05).
+    func cachedTextView(for key: URL) -> TextView? {
+        cachedViews[key]
+    }
+
+    func cacheTextView(_ view: TextView, for key: URL) {
+        cachedViews[key] = view
+    }
+
+    func evictCachedViews(keeping validKeys: Set<URL>) {
+        cachedViews = cachedViews.filter { validKeys.contains($0.key) }
+    }
 
     func insert(_ text: String) {
         textView?.insertText(text)
@@ -204,12 +218,29 @@ struct RunestoneEditorView: UIViewRepresentable {
     let settings: AppSettings
     let controller: EditorController
     let onSave: () -> Void
+    var cacheKey: URL? = nil
+    var onFocus: (() -> Void)? = nil
 
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
     }
 
     func makeUIView(context: Context) -> TextView {
+        if let key = cacheKey, let cached = controller.cachedTextView(for: key) {
+            cached.removeFromSuperview()
+            cached.editorDelegate = context.coordinator
+            applySettings(to: cached)
+            if cached.text != text {
+                cached.setState(makeState(text: text))
+            }
+            if controller.textView !== cached {
+                controller.clearSearchMatches()
+            }
+            controller.textView = cached
+            controller.updateCursorPosition(from: cached)
+            return cached
+        }
+
         let textView = TextView()
         textView.lineHeightMultiplier = 1.25
         textView.autocapitalizationType = .none
@@ -221,18 +252,23 @@ struct RunestoneEditorView: UIViewRepresentable {
 
         applySettings(to: textView)
         textView.setState(makeState(text: text))
+        if let key = cacheKey {
+            controller.cacheTextView(textView, for: key)
+        }
         controller.textView = textView
         controller.updateCursorPosition(from: textView)
         return textView
     }
 
     func updateUIView(_ uiView: TextView, context: Context) {
+        context.coordinator.parent = self
         if controller.textView !== uiView {
             controller.clearSearchMatches()
         }
         controller.textView = uiView
         applySettings(to: uiView)
-        if uiView.text != text {
+        // Avoid resetting active pane state/cursor while typing (ED-04).
+        if !uiView.isFirstResponder && uiView.text != text {
             uiView.setState(makeState(text: text))
         }
     }
@@ -265,12 +301,14 @@ struct RunestoneEditorView: UIViewRepresentable {
         }
 
         func textViewDidChange(_ textView: TextView) {
+            parent.onFocus?()
             parent.text = textView.text
             parent.controller.updateCursorPosition(from: textView)
             parent.controller.clearSearchMatches()
         }
 
         func textViewDidChangeSelection(_ textView: TextView) {
+            parent.onFocus?()
             parent.controller.updateCursorPosition(from: textView)
         }
     }

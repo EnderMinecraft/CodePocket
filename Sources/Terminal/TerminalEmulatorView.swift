@@ -5,6 +5,7 @@ import SwiftTerm
 
 @MainActor
 final class TerminalSessionController: ObservableObject {
+    private(set) var persistentView: TerminalView?
     weak var terminalView: TerminalView?
     weak var workspaceStore: WorkspaceStore?
 
@@ -17,6 +18,25 @@ final class TerminalSessionController: ObservableObject {
     private var localLineBuffer = ""
     private var inEscapeSequence = false
     private var didPrintWelcome = false
+
+    /// Reuses a single persistent `TerminalView` so hiding/reopening preserves scrollback and live SSH output (TERM-03).
+    func makeOrReuseView(delegate: TerminalViewDelegate, workspaceStore: WorkspaceStore) -> TerminalView {
+        if let existing = persistentView {
+            existing.removeFromSuperview()
+            existing.terminalDelegate = delegate
+            attach(existing, workspaceStore: workspaceStore)
+            return existing
+        }
+        let view = TerminalView(frame: .zero)
+        view.backgroundColor = UIColor(red: 0.08, green: 0.09, blue: 0.11, alpha: 1.0)
+        view.nativeForegroundColor = UIColor(white: 0.92, alpha: 1.0)
+        view.nativeBackgroundColor = UIColor(red: 0.08, green: 0.09, blue: 0.11, alpha: 1.0)
+        view.font = UIFont.monospacedSystemFont(ofSize: 13, weight: .regular)
+        view.terminalDelegate = delegate
+        self.persistentView = view
+        attach(view, workspaceStore: workspaceStore)
+        return view
+    }
 
     func attach(_ view: TerminalView, workspaceStore: WorkspaceStore) {
         self.terminalView = view
@@ -291,18 +311,12 @@ struct SwiftTermView: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> TerminalView {
-        let view = TerminalView(frame: .zero)
-        view.backgroundColor = UIColor(red: 0.08, green: 0.09, blue: 0.11, alpha: 1.0)
-        view.nativeForegroundColor = UIColor(white: 0.92, alpha: 1.0)
-        view.nativeBackgroundColor = UIColor(red: 0.08, green: 0.09, blue: 0.11, alpha: 1.0)
-        view.font = UIFont.monospacedSystemFont(ofSize: 13, weight: .regular)
-        view.terminalDelegate = context.coordinator
-        controller.attach(view, workspaceStore: workspaceStore)
-        return view
+        controller.makeOrReuseView(delegate: context.coordinator, workspaceStore: workspaceStore)
     }
 
     func updateUIView(_ uiView: TerminalView, context: Context) {
         controller.workspaceStore = workspaceStore
+        uiView.terminalDelegate = context.coordinator
     }
 
     final class Coordinator: NSObject, TerminalViewDelegate {

@@ -190,31 +190,29 @@ actor GitRepository {
         return result
     }
 
-    /// Đọc lịch sử commit gần đây từ .git/logs/HEAD.
+    /// Đọc lịch sử commit thật qua SwiftGitX `repo.log(sorting: .time)` (GIT-07).
     func readRecentCommits(limit: Int = 20) -> [CommitNode] {
-        let logURL = localURL.appendingPathComponent(".git/logs/HEAD")
-        guard let raw = try? String(contentsOf: logURL, encoding: .utf8) else { return [] }
-        let lines = raw.components(separatedBy: .newlines).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        guard limit > 0 else { return [] }
+        guard let repo = try? Repository(at: localURL),
+              let sequence = try? repo.log(sorting: .time) else {
+            return []
+        }
         var nodes: [CommitNode] = []
-        for line in lines.reversed().prefix(limit) {
-            let parts = line.components(separatedBy: "\t")
-            guard parts.count >= 2 else { continue }
-            let message = parts[1].trimmingCharacters(in: .whitespacesAndNewlines)
-            let tokens = parts[0].split(separator: " ")
-            guard tokens.count >= 4 else { continue }
-            let fullHash = String(tokens[1])
-            let shortHash = String(fullHash.prefix(7))
-            let author = String(tokens[2])
-            let timestamp = Double(tokens[tokens.count - 2]) ?? Date().timeIntervalSince1970
+        for commit in sequence {
+            let fullHash = commit.id.hex
+            let message = commit.summary.trimmingCharacters(in: .whitespacesAndNewlines)
             nodes.append(
                 CommitNode(
-                    id: fullHash + message,
-                    shortHash: shortHash,
-                    message: message,
-                    author: author,
-                    date: Date(timeIntervalSince1970: timestamp)
+                    id: fullHash,
+                    shortHash: String(fullHash.prefix(7)),
+                    message: message.isEmpty ? commit.message.trimmingCharacters(in: .whitespacesAndNewlines) : message,
+                    author: commit.author.name,
+                    date: commit.date
                 )
             )
+            if nodes.count >= limit {
+                break
+            }
         }
         return nodes
     }

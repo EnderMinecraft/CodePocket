@@ -42,9 +42,15 @@ struct iPadWorkspaceView: View {
     @State private var dragStartWidth: CGFloat?
     @State private var gitBranch: String = "-"
 
+    private enum EditorPane {
+        case primary
+        case secondary
+    }
+
     // Split Editor state
     @State private var isSplitEnabled = false
     @State private var secondaryTabID: URL?
+    @State private var focusedPane: EditorPane = .primary
     @StateObject private var secondaryController = EditorController()
 
     // Bottom Terminal Panel state (Stage 3)
@@ -88,6 +94,11 @@ struct iPadWorkspaceView: View {
         .background(Color(uiColor: .systemBackground))
         .background(shortcutHost)
         .onDrop(of: [UTType.fileURL], isTargeted: nil, perform: handleDrop)
+        .onChange(of: store.tabs.map(\.id)) { ids in
+            let valid = Set(ids)
+            editorController.evictCachedViews(keeping: valid)
+            secondaryController.evictCachedViews(keeping: valid)
+        }
         .task(id: store.rootURL) {
             guard let rootURL = store.rootURL else {
                 gitBranch = "-"
@@ -431,7 +442,11 @@ struct iPadWorkspaceView: View {
             if !store.tabs.isEmpty {
                 tabBar
                 if let activeTab {
-                    breadcrumbs(for: activeTab)
+                    if activeTab.isEditableText {
+                        xcodeJumpBar(for: activeTab)
+                    } else {
+                        breadcrumbs(for: activeTab)
+                    }
                 }
             }
 
@@ -460,7 +475,9 @@ struct iPadWorkspaceView: View {
                         fileExtension: activeTab.url.pathExtension,
                         settings: settings,
                         controller: editorController,
-                        onSave: { store.saveActiveTab() }
+                        onSave: { store.saveActiveTab() },
+                        cacheKey: activeTab.id,
+                        onFocus: { focusedPane = .primary }
                     )
                     .id(activeTab.id)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -506,6 +523,7 @@ struct iPadWorkspaceView: View {
                     ForEach(store.tabs) { tab in
                         Button {
                             secondaryTabID = tab.id
+                            focusedPane = .secondary
                         } label: {
                             if tab.id == secondaryTab?.id {
                                 Label(tab.name, systemImage: "checkmark")
@@ -536,6 +554,7 @@ struct iPadWorkspaceView: View {
 
                 Button {
                     isSplitEnabled = false
+                    focusedPane = .primary
                 } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 11, weight: .bold))
@@ -560,7 +579,9 @@ struct iPadWorkspaceView: View {
                         fileExtension: sec.url.pathExtension,
                         settings: settings,
                         controller: secondaryController,
-                        onSave: { store.saveTab(sec.id) }
+                        onSave: { store.saveTab(sec.id) },
+                        cacheKey: sec.id,
+                        onFocus: { focusedPane = .secondary }
                     )
                     .id(sec.id)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -612,6 +633,7 @@ struct iPadWorkspaceView: View {
                         .hoverEffect(.highlight)
                         .onTapGesture {
                             store.activeTabID = tab.id
+                            focusedPane = .primary
                         }
                         .contextMenu {
                             if index > 0 {
@@ -749,8 +771,8 @@ struct iPadWorkspaceView: View {
 
             if let tab = activeTab {
                 if tab.isEditableText {
-                    xcodeJumpBar(for: tab)
-                    Text("Ln \(editorController.cursorLine), Col \(editorController.cursorColumn)")
+                    let activeCtrl = (isSplitEnabled && focusedPane == .secondary) ? secondaryController : editorController
+                    Text("Ln \(activeCtrl.cursorLine), Col \(activeCtrl.cursorColumn)")
                         .font(.compatMono(.caption2))
                 }
                 Text(tab.url.pathExtension.isEmpty ? "Plain Text" : tab.url.pathExtension.uppercased())
@@ -778,9 +800,18 @@ struct iPadWorkspaceView: View {
 
     // MARK: - Hardware Keyboard Shortcuts
 
+    private func saveFocusedPane() {
+        if isSplitEnabled && focusedPane == .secondary,
+           let sec = secondaryTab, sec.isEditableText {
+            store.saveTab(sec.id)
+        } else {
+            store.saveActiveTab()
+        }
+    }
+
     private var shortcutHost: some View {
         ZStack {
-            Button("") { store.saveActiveTab() }
+            Button("") { saveFocusedPane() }
                 .keyboardShortcut("s", modifiers: .command)
             Button("") { showCommandPalette = true }
                 .keyboardShortcut("p", modifiers: .command)
